@@ -21,10 +21,14 @@
   margin: 0;
 }
 
-main {
+#root {
   display: flex;
   flex-direction: column;
   min-height: 100dvh;
+}
+
+main {
+  flex: 1;
 }
 
 button {
@@ -111,8 +115,7 @@ header p {
   line-height: 1.35;
 }
 
-header strong {
-  display: block;
+h1 {
   font-size: 1.625rem;
   line-height: 1.2;
   color: var(--navy);
@@ -149,17 +152,21 @@ nav a:hover {
   padding: 1.5rem var(--edge) 0;
 }
 
+.hint,
 .transcript {
-  max-width: 20ch;
-  font-size: clamp(1.875rem, 4.4vw, 3.25rem);
   font-weight: 700;
   line-height: 1.3; /* Indic vowel signs need the room */
-  overflow-wrap: anywhere;
 }
 
-p.transcript {
+.hint {
+  max-width: 20ch;
+  font-size: clamp(1.875rem, 4.4vw, 3.25rem);
+}
+
+.transcript {
   max-width: 28ch;
   font-size: clamp(1.5rem, 2.8vw, 2.125rem);
+  overflow-wrap: anywhere;
 }
 
 .reply {
@@ -263,10 +270,6 @@ p.transcript {
   font-weight: 600;
 }
 
-.message:empty {
-  display: none;
-}
-
 .village {
   width: 100%;
   height: max(6.5rem, 8.8vw);
@@ -327,9 +330,7 @@ p.transcript {
 /* Tasks */
 
 .tasks {
-  flex: 1;
   display: grid;
-  align-content: start;
   gap: 0.75rem;
   padding: 2rem var(--edge) 3rem;
 }
@@ -374,7 +375,7 @@ p.transcript {
   display: grid;
   grid-template-columns: auto 1fr auto;
   align-items: center;
-  gap: 0.25rem 1rem;
+  gap: 0 1rem;
   padding: 0.625rem 1.25rem 0.625rem 0.875rem;
   font-size: 1.25rem;
   font-weight: 600;
@@ -382,16 +383,34 @@ p.transcript {
   cursor: pointer;
 }
 
+.task summary::after {
+  content: '+';
+  grid-area: 1 / 3 / span 2;
+  font-size: 1.75rem;
+  font-weight: 400;
+  color: var(--navy);
+}
+
+.task[open] summary::after {
+  content: '\2212';
+}
+
+.task summary .scene {
+  grid-row: span 2;
+}
+
 .task summary span {
+  align-self: end;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
 .task small {
   color: var(--soft);
+  grid-area: 2 / 2;
+  align-self: start;
   font-size: 1rem;
   font-weight: 400;
-  white-space: nowrap;
 }
 
 .task[data-done='true'] summary span {
@@ -524,5 +543,23 @@ footer {
   .how {
     grid-template-columns: repeat(3, auto);
     justify-content: space-between;
+  }
+
+  .task summary {
+    grid-template-columns: auto 1fr auto auto;
+  }
+
+  .task small {
+    grid-area: 1 / 3 / span 2;
+    align-self: center;
+  }
+
+  .task summary span {
+    grid-row: span 2;
+    align-self: center;
+  }
+
+  .task summary::after {
+    grid-column: 4;
   }
 }
