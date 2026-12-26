@@ -1,8 +1,49 @@
 # Saathi
 
-Say a chore in your own language. Saathi writes it down and says it back.
+Saathi is a voice-first agent that turns the chores you keep putting off into finished steps, in
+your own Indian language.
 
-Built for the Sarvam Year-End Hackathon, Stop Procrastinating track.
+Built for the Sarvam Year-End Hackathon, track "Resolution: Stop Procrastinating".
+
+Demo video: coming on Dec 29.
+
+## What it does
+
+- **Say a chore.** Hold the mic and say "kal bijli ka bill bharna hai". Saathi notes the task with
+  a real date and answers out loud in the language you spoke.
+- **Start small.** Every task comes with 2 to 4 tiny steps, and the first takes under 2 minutes.
+- **Photograph a bill.** Saathi reads the biller, the amount, the last date and the account number,
+  and marks what you should check.
+- **Get the words written.** Ask for a birthday wish or a complaint to the housing society. Saathi
+  drafts it in your language, ready to hear, copy or share.
+
+Saathi never sends, pays or books anything. The last step is always yours.
+
+You can speak any of 22 Indian languages, or mix one with English. Saathi has its own voice for ten
+of them and for English, and uses its Hindi voice for the rest.
+
+## Sarvam products used
+
+| Need | Product |
+|---|---|
+| Hear the user | Saaras v4, code-mixed mode |
+| Understand and plan | Sarvam 105B, JSON output |
+| Read a bill | Sarvam Vision |
+| Write casual messages | Mayura |
+| Write formal letters | Sarvam Translate |
+| Speak every reply | Bulbul v4 Flash, streamed |
+
+No other AI model is used.
+
+## How it works
+
+The page (React) records while you hold the mic. The server (FastAPI) sends the recording to Saaras,
+then runs a LangGraph agent: understand, plan, act, reply. One Sarvam 105B call returns a JSON plan,
+and Pydantic checks it. A bad plan is asked for once more, and after that the chore is kept as a
+plain note. Dates are worked out in code, in Indian time, never by the model.
+
+There are no accounts. Each browser makes up a random id, and only that browser can open its tasks.
+Recordings and photos are not kept. Their text is, so the same file is never paid for twice.
 
 ## Run it
 
@@ -37,3 +78,36 @@ cd backend && python -m pytest
 ```
 
 Tests never call Sarvam and need no key.
+
+## Put it online
+
+The server goes on Railway and the page on Vercel. Both have a free plan that is enough for this.
+
+**The server**
+
+1. Push this repository to GitHub.
+2. On [railway.com/new](https://railway.com/new) sign in with GitHub, choose **Deploy from GitHub
+   repo** and pick the repository. The first try fails, because the steps below are still missing.
+3. Open the service, then **Settings**. Set **Root Directory** to `/backend`. For visitors in India
+   choose the Southeast Asia region.
+4. Still in **Settings**, under **Networking**, click **Generate Domain** and copy the address.
+5. Right click the project canvas and add a volume to the service, with the mount path `/data`.
+   Without it, tasks are lost at every update.
+6. In the **Variables** tab add `SARVAM_API_KEY` with your key.
+7. Deploy again. When `https://<the address>/usage` shows three numbers, the server is up.
+
+If Railway says "Limited Trial", open [railway.com/verify](https://railway.com/verify). Until then it
+may block the calls to Sarvam.
+
+**The page**
+
+1. On [vercel.com/new](https://vercel.com/new) click **Import** next to the repository.
+2. Next to **Root Directory** click **Edit** and choose `frontend`.
+3. Add the environment variable `VITE_API_URL` with the Railway address, such as
+   `https://saathi-production.up.railway.app`.
+4. Click **Deploy**, open the address Vercel shows, and say a chore.
+
+**Keep an eye on credits**
+
+All visitors together can use 100 estimated Sarvam credits in 24 hours. Then Saathi asks them to come
+back tomorrow. To change the limit, set `DAILY_CREDITS` on Railway. `/usage` shows what is used.
