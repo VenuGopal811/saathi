@@ -31,7 +31,7 @@ VOICES = {
     "mr-IN": "ishita_mr_conversational",
     "od-IN": "ipsita_or_customer",
     "pa-IN": "anand_pa_conversation",
-    "ta-IN": "gokul_ta_narration",
+    "ta-IN": "nila_ta_customer",
     "te-IN": "kavitha_te_conversation",
 }
 
