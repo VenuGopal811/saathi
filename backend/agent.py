@@ -15,25 +15,35 @@ log = logging.getLogger("uvicorn.error")
 
 SYSTEM = """You are Saathi. Turn what the user said into one JSON plan.
 Write title, steps and reply in the language {language}, in its own script, in simple everyday words.
-intent: add_task for a chore. other if it is not a chore.
+intent: draft_message if they want to write or send something to someone, like a wish, a message, a complaint or a letter. add_task for any other chore. other if it is not a chore.
 title: the chore in a few words.
 due: when it is due, as one of: today, tomorrow, day after tomorrow, an English weekday name, "in N days", "D Month", end of month. null if they did not say. Never work out a date yourself. In Hindi, kal is tomorrow and parso is day after tomorrow.
 steps: 2 to 4 tiny steps the user does themselves. The first one takes under 2 minutes. Empty for other.
-action: camera for a step where the user photographs a bill or form, otherwise none.
-reply: one short sentence saying you have noted the chore. You only take notes. You cannot send, pay, book or do the chore, so never say it is done or will be done."""
+action: draft for the step where the user checks and sends the draft, camera for a step where they photograph a bill or form, otherwise none.
+draft: only for draft_message, otherwise null. kind is casual for family and friends, formal for offices, societies and officials. text_en is the whole message in simple English, as the user would say it: 1 to 3 sentences if casual, a complete short letter with a subject line if formal. Use only what they told you. Where a needed fact is missing, put a placeholder like [your name].
+reply: one short sentence saying you have noted the chore, or that the draft is ready to check. You only take notes. You cannot send, pay, book or do the chore, so never say it is done or will be done."""
+
+
+DRAFT_LIMITS = {"casual": 1000, "formal": 2000}  # what Mayura and Sarvam Translate accept
 
 
 class PlannedStep(BaseModel):
     text: str
-    action: Literal["camera", "none"]
+    action: Literal["draft", "camera", "none"]
+
+
+class PlannedDraft(BaseModel):
+    kind: Literal["casual", "formal"]
+    text_en: str
 
 
 class Plan(BaseModel):
-    intent: Literal["add_task", "other"]
+    intent: Literal["add_task", "draft_message", "other"]
     title: str
     due: str | None
     category: Literal["bill", "message", "document", "errand", "health", "other"]
     steps: list[PlannedStep]
+    draft: PlannedDraft | None
     reply: str
 
     @model_validator(mode="after")
@@ -42,6 +52,11 @@ class Plan(BaseModel):
             raise ValueError("reply is empty")
         if self.intent != "other" and not (self.title.strip() and 2 <= len(self.steps) <= 4):
             raise ValueError("a chore needs a title and 2 to 4 steps")
+        if self.intent == "draft_message":
+            if not self.draft or not self.draft.text_en.strip():
+                raise ValueError("draft_message needs a draft")
+            if len(self.draft.text_en) > DRAFT_LIMITS[self.draft.kind]:
+                raise ValueError("the draft is too long")
         return self
 
 
@@ -99,6 +114,38 @@ async def plan(state: State) -> State:
         return {"task_id": task.id}
 
 
+async def act(state: State) -> State:
+    """Writes the draft in the user's language. Nothing is ever sent."""
+    planned = state["plan"]
+    if not state["task_id"] or not planned or planned.intent != "draft_message":
+        return {}
+    draft = db.Draft(
+        task_id=state["task_id"],
+        kind=planned.draft.kind,
+        lang=state["language"],
+        text_en=planned.draft.text_en,
+        body=planned.draft.text_en,
+    )
+    try:
+        draft.body = await write_draft(draft)
+    except sarvam.SarvamError as e:
+        log.warning("draft left in English: %s", e)
+        draft.lang = "en-IN"
+    with Session(db.engine) as session:
+        session.add(draft)
+        session.commit()
+    return {}
+
+
+async def write_draft(draft: db.Draft) -> str:
+    """Casual goes through Mayura, formal through Sarvam Translate, which has one script."""
+    if draft.lang == "en-IN":
+        return draft.text_en
+    if draft.kind == "casual" and draft.lang in sarvam.VOICES:
+        return await sarvam.mayura(draft.text_en, draft.lang, "en-IN", draft.script)
+    return await sarvam.sarvam_translate(draft.text_en, draft.lang, "en-IN")
+
+
 async def reply(state: State) -> State:
     if state["plan"]:
         return {"reply": state["plan"].reply}
@@ -117,7 +164,7 @@ async def say(english: str, language: str) -> str:
 
 
 graph = StateGraph(State)
-graph.add_sequence([understand, plan, reply])
+graph.add_sequence([understand, plan, act, reply])
 graph.add_edge(START, "understand")
 graph.add_edge("reply", END)
 agent = graph.compile()

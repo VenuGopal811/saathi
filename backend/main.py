@@ -9,7 +9,7 @@ from sqlmodel import Session, col, select
 
 import db
 import sarvam
-from agent import agent, say
+from agent import agent, say, write_draft
 from bill import read_bill
 from sarvam import SarvamError
 
@@ -79,6 +79,12 @@ class AgentReply(BaseModel):
     task: db.TaskOut | None
 
 
+class DraftRequest(BaseModel):
+    draft_id: int
+    lang: str = Field(pattern="^[a-z]{2,3}-IN$")
+    script: Literal["native", "roman"] = "native"
+
+
 class TaskUpdate(BaseModel):
     status: Literal["pending", "done"]
 
@@ -136,6 +142,19 @@ async def doc(
         session.commit()
     reply = await say(f"I read it: {bill.in_words()}. Please check it once.", language_code)
     return agent_reply(reply, language_code, task_id)
+
+
+@app.post("/draft")
+async def redo_draft(body: DraftRequest) -> db.Draft:
+    """Writes a saved draft again in another language or script."""
+    with Session(db.engine, expire_on_commit=False) as session:
+        draft = session.get(db.Draft, body.draft_id)
+        if not draft:
+            raise HTTPException(404, "That draft no longer exists.")
+        draft.lang, draft.script = body.lang, body.script
+        draft.body = await write_draft(draft)
+        session.commit()
+        return draft
 
 
 @app.get("/tasks")

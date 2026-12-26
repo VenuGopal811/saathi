@@ -38,6 +38,9 @@ class Task(TaskFields, table=True):
     doc: "DocFields" = Relationship(
         cascade_delete=True, sa_relationship_kwargs={"uselist": False}
     )
+    draft: "Draft" = Relationship(
+        cascade_delete=True, sa_relationship_kwargs={"uselist": False}
+    )
 
 
 class Step(SQLModel, table=True):
@@ -58,10 +61,21 @@ class DocFields(SQLModel, table=True):
     confidence: dict[str, float] = Field(sa_type=JSON)  # 0 to 1 for each field
 
 
+class Draft(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    task_id: int = Field(foreign_key="task.id")
+    kind: str
+    lang: str
+    script: str = "native"
+    text_en: str  # what Sarvam 105B wrote, kept so the draft can be redone in another script
+    body: str
+
+
 class TaskOut(TaskFields):
     id: int
     steps: list[Step]
     doc: DocFields | None
+    draft: Draft | None
 
 
 def create_tables() -> None:

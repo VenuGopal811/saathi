@@ -15,6 +15,7 @@ PLAN = {
         {"text": "Bill की photo लो", "action": "camera"},
         {"text": "Amount देखो", "action": "none"},
     ],
+    "draft": None,
     "reply": "ठीक है, लिख लिया।",
 }
 

@@ -187,7 +187,7 @@ async def _extract(file: bytes, filename: str, content_type: str, schema: dict) 
         }
 
 
-async def _translate(model: str, text: str, target: str, source: str) -> str:
+async def _translate(model: str, text: str, target: str, source: str, **options) -> str:
     async with _logged(model) as row:
         result = await _request(
             "POST",
@@ -197,17 +197,21 @@ async def _translate(model: str, text: str, target: str, source: str) -> str:
                 "input": text,
                 "source_language_code": source,
                 "target_language_code": target,
+                **options,
             },
         )
         row.credits = len(text) * 2 / 1000
         return result["translated_text"]
 
 
-async def mayura(text: str, target: str, source: str = "auto") -> str:
-    """Mayura. 11 languages, up to 1,000 characters, can detect the source."""
-    return await _translate("mayura:v1", text, target, source)
+async def mayura(text: str, target: str, source: str = "auto", script: str = "native") -> str:
+    """Mayura, in a colloquial tone. The 11 languages in VOICES, up to 1,000 characters."""
+    output_script = "roman" if script == "roman" else "fully-native"
+    return await _translate(
+        "mayura:v1", text, target, source, mode="modern-colloquial", output_script=output_script
+    )
 
 
 async def sarvam_translate(text: str, target: str, source: str) -> str:
-    """Sarvam Translate. 23 languages, up to 2,000 characters, source is required."""
+    """Sarvam Translate. 23 languages, up to 2,000 characters, formal tone."""
     return await _translate("sarvam-translate:v1", text, target, source)
