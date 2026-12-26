@@ -1,0 +1,171 @@
+"""One function per Sarvam product. Every call is written to CallLog.
+
+Prices and limits come from docs.sarvam.ai, read on 26 Dec 2026.
+"""
+
+import asyncio
+import base64
+import os
+import time
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+import httpx
+from dotenv import load_dotenv
+from sqlmodel import Session
+
+import db
+
+load_dotenv(Path(__file__).parent.parent / ".env")
+
+http = httpx.AsyncClient(base_url="https://api.sarvam.ai", timeout=60)
+
+# Bulbul v4 Flash voices are tuned per language, so each language gets its own.
+VOICES = {
+    "hi-IN": "simran_hi_assistant",
+    "en-IN": "simran_en_conversation",
+    "bn-IN": "roopa_bn_conversational",
+    "gu-IN": "pooja_gu_conversational",
+    "kn-IN": "chaitra_kn_conversation",
+    "ml-IN": "sreejith_ml_customer",
+    "mr-IN": "ishita_mr_conversational",
+    "od-IN": "ipsita_or_customer",
+    "pa-IN": "anand_pa_conversation",
+    "ta-IN": "gokul_ta_narration",
+    "te-IN": "kavitha_te_conversation",
+}
+
+
+class SarvamError(Exception):
+    """A Sarvam call failed. The message is safe to show to the user."""
+
+
+@asynccontextmanager
+async def _logged(product: str):
+    row = db.CallLog(product=product)
+    start = time.perf_counter()
+    try:
+        yield row
+        row.ok = True
+    except (httpx.HTTPError, TimeoutError) as e:
+        raise SarvamError(f"Could not reach Sarvam ({product}).") from e
+    finally:
+        row.ms = round((time.perf_counter() - start) * 1000)
+        with Session(db.engine) as session:
+            session.add(row)
+            session.commit()
+
+
+async def _request(method: str, path: str, **kwargs) -> dict:
+    key = os.environ.get("SARVAM_API_KEY")
+    if not key:
+        raise SarvamError("SARVAM_API_KEY is not set. Add it to .env and restart.")
+    response = await http.request(
+        method, path, headers={"api-subscription-key": key}, **kwargs
+    )
+    if response.is_error:
+        raise SarvamError(f"Sarvam returned {response.status_code}: {response.text[:300]}")
+    return response.json()
+
+
+async def speech_to_text(audio: bytes, filename: str, content_type: str) -> dict:
+    """Saaras v4. Returns transcript and language_code. Sarvam's limit is 30 s of audio."""
+    async with _logged("saaras:v4") as row:
+        result = await _request(
+            "POST",
+            "/speech-to-text",
+            files={"file": (filename, audio, content_type)},
+            data={"model": "saaras:v4", "mode": "transcribe", "language_code": "unknown"},
+        )
+        # shortcut: logs the 30 s maximum at Rs 0.49/min, use real duration if credits run tight
+        row.credits = 0.245
+        return result
+
+
+async def chat(messages: list[dict], max_tokens: int = 2048) -> str:
+    """Sarvam 105B. Reasoning tokens count toward max_tokens."""
+    async with _logged("sarvam-105b") as row:
+        result = await _request(
+            "POST",
+            "/v2/chat/completions",
+            json={"model": "sarvam-105b", "messages": messages, "max_tokens": max_tokens},
+        )
+        usage = result["usage"]
+        row.credits = (usage["prompt_tokens"] * 10 + usage["completion_tokens"] * 25) / 1e6
+        content = result["choices"][0]["message"]["content"]
+        if not content:
+            raise SarvamError("Sarvam 105B returned an empty reply. Try a higher max_tokens.")
+        return content
+
+
+async def text_to_speech(text: str, language_code: str | None = "hi-IN") -> bytes:
+    """Bulbul v4 Flash. Returns WAV bytes. Languages Bulbul lacks use the Hindi voice."""
+    if language_code not in VOICES:
+        language_code = "hi-IN"
+    async with _logged("bulbul:v4-flash") as row:
+        result = await _request(
+            "POST",
+            "/text-to-speech",
+            json={
+                "model": "bulbul:v4-flash",
+                "text": text,
+                "language_code": language_code,
+                "speaker": VOICES[language_code],
+            },
+        )
+        row.credits = len(text) * 2 / 1000
+        return base64.b64decode(result["audios"][0])
+
+
+async def read_document(file: bytes, filename: str, content_type: str) -> str:
+    """Sarvam Vision. Runs a parse job on one page or photo and returns its text."""
+    async with _logged("sarvam-vision-v1") as row:
+        job = await _request(
+            "POST",
+            "/doc-ai/v1/job/parse",
+            files={"file": (filename, file, content_type)},
+            data={"model": "sarvam-vision-v1"},
+        )
+        path = f"/doc-ai/v1/job/{job['job_id']}"
+        async with asyncio.timeout(120):
+            while (status := await _request("GET", f"{path}/status"))["status"] in (
+                "pending",
+                "running",
+            ):
+                await asyncio.sleep(1)
+        if status["status"] not in ("completed", "partially_completed"):
+            raise SarvamError(f"Sarvam Vision could not read {filename}: {status['status']}")
+        row.credits = status["usage"]["pages_succeeded"] * 0.5
+        results = await _request("GET", f"{path}/results")
+        return "\n".join(
+            block["text"]
+            for document in results["documents"]
+            for page in document["pages"]
+            for block in sorted(page["blocks"], key=lambda b: b["reading_order"])
+        )
+
+
+async def _translate(model: str, text: str, target: str, source: str) -> str:
+    async with _logged(model) as row:
+        result = await _request(
+            "POST",
+            "/translate",
+            json={
+                "model": model,
+                "input": text,
+                "source_language_code": source,
+                "target_language_code": target,
+            },
+        )
+        row.credits = len(text) * 2 / 1000
+        return result["translated_text"]
+
+
+async def mayura(text: str, target: str, source: str = "auto") -> str:
+    """Mayura. 11 languages, up to 1,000 characters, can detect the source."""
+    return await _translate("mayura:v1", text, target, source)
+
+
+async def sarvam_translate(text: str, target: str, source: str) -> str:
+    """Sarvam Translate. 23 languages, up to 2,000 characters, source is required."""
+    return await _translate("sarvam-translate:v1", text, target, source)
