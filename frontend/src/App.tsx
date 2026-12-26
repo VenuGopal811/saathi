@@ -281,9 +281,6 @@ export default function App() {
             <p className="label" aria-live="polite">
               {LABELS[status]}
             </p>
-            <p className="message" role="status">
-              {message}
-            </p>
             <div className="actions">
               <button disabled={busy} onClick={() => camera.current!.click()}>
                 Photograph a bill
@@ -334,6 +331,9 @@ export default function App() {
             />
           ))}
         </section>
+        <p className="message" role="status">
+          {message}
+        </p>
       </main>
 
       <footer>

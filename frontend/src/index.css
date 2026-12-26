@@ -530,6 +530,17 @@ mark {
   white-space: pre-wrap;
 }
 
+/* Stays in sight at the bottom of the screen, wherever the tapped button was. */
+.message:not(:empty) {
+  position: sticky;
+  bottom: 0;
+  padding: 0.75rem var(--edge);
+  border-top: 4px solid var(--geru);
+  background: var(--paste);
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
 footer {
   padding: 1.25rem var(--edge);
   background: var(--navy);
