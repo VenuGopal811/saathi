@@ -1,0 +1,121 @@
+"""The agent: understand, plan, act, reply. One Sarvam 105B call covers understand and plan."""
+
+import logging
+from typing import Literal, TypedDict
+
+from langgraph.graph import END, START, StateGraph
+from pydantic import BaseModel, ValidationError, model_validator
+from sqlmodel import Session
+
+import db
+import sarvam
+from dates import resolve_due, today
+
+log = logging.getLogger("uvicorn.error")
+
+SYSTEM = """You are Saathi. Turn what the user said into one JSON plan.
+Write title, steps and reply in the language {language}, in its own script, in simple everyday words.
+intent: add_task for a chore. other if it is not a chore.
+title: the chore in a few words.
+due: when it is due, as one of: today, tomorrow, day after tomorrow, an English weekday name, "in N days", "D Month", end of month. null if they did not say. Never work out a date yourself. In Hindi, kal is tomorrow and parso is day after tomorrow.
+steps: 2 to 4 tiny steps the user does themselves. The first one takes under 2 minutes. Empty for other.
+action: camera for a step where the user photographs a bill or form, otherwise none.
+reply: one short sentence saying you have noted the chore. You only take notes. You cannot send, pay, book or do the chore, so never say it is done or will be done."""
+
+
+class PlannedStep(BaseModel):
+    text: str
+    action: Literal["camera", "none"]
+
+
+class Plan(BaseModel):
+    intent: Literal["add_task", "other"]
+    title: str
+    due: str | None
+    category: Literal["bill", "message", "document", "errand", "health", "other"]
+    steps: list[PlannedStep]
+    reply: str
+
+    @model_validator(mode="after")
+    def is_complete(self):
+        if not self.reply.strip():
+            raise ValueError("reply is empty")
+        if self.intent != "other" and not (self.title.strip() and 2 <= len(self.steps) <= 4):
+            raise ValueError("a chore needs a title and 2 to 4 steps")
+        return self
+
+
+class State(TypedDict, total=False):
+    text: str
+    language: str
+    source: str
+    plan: Plan | None
+    task_id: int | None
+    reply: str
+
+
+async def understand(state: State) -> State:
+    messages = [
+        {"role": "system", "content": SYSTEM.format(language=state["language"])},
+        {"role": "user", "content": state["text"]},
+    ]
+    for _ in range(2):
+        answer = ""
+        try:
+            answer = await sarvam.chat(messages, schema=Plan.model_json_schema())
+            return {"plan": Plan.model_validate_json(answer)}
+        except ValidationError as e:
+            log.warning("bad plan: %s", e)
+            messages += [
+                {"role": "assistant", "content": answer},
+                {"role": "user", "content": f"That JSON was wrong: {e}\nSend the corrected JSON."},
+            ]
+        except sarvam.SarvamError as e:
+            log.warning("planning failed: %s", e)
+    return {"plan": None}
+
+
+async def plan(state: State) -> State:
+    """Saves the task. A chore the model could not plan is kept as a plain note."""
+    planned = state["plan"]
+    if planned and planned.intent == "other":
+        return {"task_id": None}
+    task = db.Task(
+        title=planned.title if planned else state["text"],
+        title_lang=state["language"],
+        due_date=resolve_due(planned.due if planned else state["text"], today()),
+        category=planned.category if planned else "note",
+        source=state["source"],
+        steps=[
+            db.Step(order=i, text=step.text, action=step.action)
+            for i, step in enumerate(planned.steps if planned else [])
+        ],
+    )
+    with Session(db.engine) as session:
+        session.add(task)
+        session.commit()
+        return {"task_id": task.id}
+
+
+async def reply(state: State) -> State:
+    if state["plan"]:
+        return {"reply": state["plan"].reply}
+    return {"reply": await say("I saved it as a note.", state["language"])}
+
+
+async def say(english: str, language: str) -> str:
+    """A fixed English sentence in the user's language, or in English if translation fails."""
+    if language == "en-IN":
+        return english
+    try:
+        return await sarvam.sarvam_translate(english, language, "en-IN")
+    except sarvam.SarvamError as e:
+        log.warning("reply not translated: %s", e)
+        return english
+
+
+graph = StateGraph(State)
+graph.add_sequence([understand, plan, reply])
+graph.add_edge(START, "understand")
+graph.add_edge("reply", END)
+agent = graph.compile()

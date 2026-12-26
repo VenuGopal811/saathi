@@ -1,7 +1,7 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
-from sqlmodel import Field, SQLModel, create_engine
+from sqlmodel import Field, Relationship, SQLModel, create_engine
 
 engine = create_engine(f"sqlite:///{Path(__file__).parent / 'saathi.db'}")
 
@@ -13,6 +13,42 @@ class CallLog(SQLModel, table=True):
     ms: int = 0
     ok: bool = False
     credits: float = 0  # estimated, in rupees at Sarvam's pay as you go rates
+
+
+class Cache(SQLModel, table=True):
+    key: str = Field(primary_key=True)  # product and file SHA-256
+    value: str
+
+
+class TaskFields(SQLModel):
+    title: str
+    title_lang: str
+    due_date: date | None = None
+    category: str = "other"
+    status: str = "pending"
+    source: str = "voice"
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+
+class Task(TaskFields, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    steps: list["Step"] = Relationship(
+        cascade_delete=True, sa_relationship_kwargs={"order_by": "Step.order"}
+    )
+
+
+class Step(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    task_id: int = Field(foreign_key="task.id")
+    order: int
+    text: str
+    action: str = "none"
+    done: bool = False
+
+
+class TaskOut(TaskFields):
+    id: int
+    steps: list[Step]
 
 
 def create_tables() -> None:

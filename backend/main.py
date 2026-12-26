@@ -1,12 +1,15 @@
 import logging
 from contextlib import asynccontextmanager
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
+from sqlmodel import Session, col, select
 
 import db
 import sarvam
+from agent import agent
 from sarvam import SarvamError
 
 
@@ -56,3 +59,82 @@ async def voice(audio: UploadFile) -> Transcript:
 async def speak(body: SpeakRequest) -> Response:
     audio = await sarvam.text_to_speech(body.text, body.language_code)
     return Response(audio, media_type="audio/wav")
+
+
+class AgentRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+    language_code: str | None = None
+
+
+class AgentReply(BaseModel):
+    reply: str
+    language_code: str
+    task: db.TaskOut | None
+
+
+class TaskUpdate(BaseModel):
+    status: Literal["pending", "done"]
+
+
+class StepUpdate(BaseModel):
+    done: bool
+
+
+def load_task(session: Session, task_id: int) -> db.Task:
+    task = session.get(db.Task, task_id)
+    if not task:
+        raise HTTPException(404, "That task no longer exists.")
+    return task
+
+
+@app.post("/agent")
+async def run_agent(body: AgentRequest) -> AgentReply:
+    language = body.language_code or "hi-IN"
+    state = await agent.ainvoke({"text": body.text, "language": language, "source": "voice"})
+    with Session(db.engine) as session:
+        task = session.get(db.Task, state["task_id"]) if state["task_id"] else None
+        return AgentReply(
+            reply=state["reply"],
+            language_code=language,
+            task=db.TaskOut.model_validate(task) if task else None,
+        )
+
+
+@app.get("/tasks")
+def list_tasks() -> list[db.TaskOut]:
+    with Session(db.engine) as session:
+        tasks = session.exec(
+            select(db.Task).order_by(
+                col(db.Task.status).desc(),  # pending before done
+                col(db.Task.due_date).asc().nulls_last(),
+                col(db.Task.id).desc(),
+            )
+        )
+        return [db.TaskOut.model_validate(task) for task in tasks]
+
+
+@app.patch("/tasks/{task_id}")
+def update_task(task_id: int, body: TaskUpdate) -> db.TaskOut:
+    with Session(db.engine) as session:
+        task = load_task(session, task_id)
+        task.status = body.status
+        session.commit()
+        return db.TaskOut.model_validate(task)
+
+
+@app.delete("/tasks/{task_id}", status_code=204)
+def delete_task(task_id: int) -> None:
+    with Session(db.engine) as session:
+        session.delete(load_task(session, task_id))
+        session.commit()
+
+
+@app.patch("/steps/{step_id}")
+def update_step(step_id: int, body: StepUpdate) -> db.TaskOut:
+    with Session(db.engine) as session:
+        step = session.get(db.Step, step_id)
+        if not step:
+            raise HTTPException(404, "That step no longer exists.")
+        step.done = body.done
+        session.commit()
+        return db.TaskOut.model_validate(load_task(session, step.task_id))

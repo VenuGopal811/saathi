@@ -5,10 +5,12 @@ Prices and limits come from docs.sarvam.ai, read on 26 Dec 2026.
 
 import asyncio
 import base64
+import json
 import os
 import time
+from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
-from pathlib import Path
+from hashlib import sha256
 
 import httpx
 from dotenv import load_dotenv
@@ -16,7 +18,7 @@ from sqlmodel import Session
 
 import db
 
-load_dotenv(Path(__file__).parent.parent / ".env")
+load_dotenv()  # looks for .env in this folder and the ones above it
 
 # Retries cover failed connections only, so no call is ever billed twice.
 http = httpx.AsyncClient(
@@ -73,27 +75,55 @@ async def _request(method: str, path: str, **kwargs) -> dict:
     return response.json()
 
 
+async def _cached(product: str, file: bytes, call: Callable[[], Awaitable[dict]]) -> dict:
+    key = f"{product}:{sha256(file).hexdigest()}"
+    with Session(db.engine) as session:
+        if hit := session.get(db.Cache, key):
+            return json.loads(hit.value)
+    result = await call()
+    with Session(db.engine) as session:
+        session.merge(db.Cache(key=key, value=json.dumps(result)))
+        session.commit()
+    return result
+
+
 async def speech_to_text(audio: bytes, filename: str, content_type: str) -> dict:
     """Saaras v4. Returns transcript and language_code. Sarvam's limit is 30 s of audio."""
+    return await _cached("saaras:v4", audio, lambda: _transcribe(audio, filename, content_type))
+
+
+async def _transcribe(audio: bytes, filename: str, content_type: str) -> dict:
     async with _logged("saaras:v4") as row:
         result = await _request(
             "POST",
             "/speech-to-text",
             files={"file": (filename, audio, content_type)},
-            data={"model": "saaras:v4", "mode": "transcribe", "language_code": "unknown"},
+            data={"model": "saaras:v4", "mode": "codemix", "language_code": "unknown"},
         )
         # shortcut: logs the 30 s maximum at Rs 0.49/min, use real duration if credits run tight
         row.credits = 0.245
         return result
 
 
-async def chat(messages: list[dict], max_tokens: int = 2048) -> str:
-    """Sarvam 105B. Reasoning tokens count toward max_tokens."""
+async def chat(messages: list[dict], schema: dict | None = None, max_tokens: int = 2048) -> str:
+    """Sarvam 105B. Give a JSON schema to get JSON back. Reasoning counts toward max_tokens."""
+    options = {}
+    if schema:
+        options["response_format"] = {
+            "type": "json_schema",
+            "json_schema": {"name": "answer", "schema": schema, "strict": True},
+        }
     async with _logged("sarvam-105b") as row:
         result = await _request(
             "POST",
             "/v2/chat/completions",
-            json={"model": "sarvam-105b", "messages": messages, "max_tokens": max_tokens},
+            json={
+                "model": "sarvam-105b",
+                "messages": messages,
+                "max_tokens": max_tokens,
+                "temperature": 0.2,
+                **options,
+            },
         )
         usage = result["usage"]
         row.credits = (usage["prompt_tokens"] * 10 + usage["completion_tokens"] * 25) / 1e6
