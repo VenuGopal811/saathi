@@ -35,10 +35,16 @@ export type Task = {
 
 export type AgentReply = { reply: string; language_code: string; task: Task | null }
 
-export async function call(method: string, url: string, body?: FormData | object) {
+export async function call(
+  method: string,
+  url: string,
+  body?: FormData | object,
+  signal?: AbortSignal,
+) {
   const form = body instanceof FormData
   const response = await fetch(url, {
     method,
+    signal,
     body: form ? body : body && JSON.stringify(body),
     headers: body && !form ? { 'Content-Type': 'application/json' } : undefined,
   }).catch(() => {

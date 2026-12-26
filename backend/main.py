@@ -2,8 +2,8 @@ import logging
 from contextlib import asynccontextmanager
 from typing import Annotated, Literal
 
-from fastapi import FastAPI, Form, HTTPException, Request, Response, UploadFile
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI, Form, HTTPException, Request, UploadFile
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlmodel import Session, col, select
 
@@ -35,7 +35,7 @@ class Transcript(BaseModel):
 
 
 class SpeakRequest(BaseModel):
-    text: str = Field(min_length=1, max_length=2500)
+    text: str = Field(min_length=1, max_length=3500)
     language_code: str | None = None
 
 
@@ -63,9 +63,19 @@ async def voice(audio: UploadFile) -> Transcript:
 
 
 @app.post("/speak")
-async def speak(body: SpeakRequest) -> Response:
-    audio = await sarvam.text_to_speech(body.text, body.language_code)
-    return Response(audio, media_type="audio/wav")
+async def speak(body: SpeakRequest) -> StreamingResponse:
+    sound = sarvam.text_to_speech(body.text, body.language_code)
+    # Wait for the first piece, so a failed call can still answer with an error.
+    first = await anext(sound, None)
+    if not first:
+        raise SarvamError("Sarvam sent no sound for this text.")
+
+    async def pieces():
+        yield first
+        async for piece in sound:
+            yield piece
+
+    return StreamingResponse(pieces(), media_type="audio/mpeg")
 
 
 class AgentRequest(BaseModel):

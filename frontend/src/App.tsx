@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { call, type AgentReply, type Task } from './api'
+import Listen from './Listen'
 import TaskCard from './TaskCard'
+import { playSpeech } from './voice'
 import { Dance, Mark, Scene, Village } from './Warli'
 
 const MAX_RECORDING_MS = 29_000 // Saaras accepts up to 30 s per call
@@ -35,12 +37,14 @@ export default function App() {
   const [language, setLanguage] = useState('hi-IN')
   const [tasks, setTasks] = useState<Task[]>([])
   const [message, setMessage] = useState('')
-  const [canReplay, setCanReplay] = useState(false)
+  const [saying, setSaying] = useState('') // what the voice is saying, or said last
 
   const busy = status !== 'idle' && status !== 'speaking'
   const held = useRef(false)
   const recorder = useRef<MediaRecorder | null>(null)
   const player = useRef<HTMLAudioElement>(null)
+  const loaded = useRef('') // the text whose whole sound is in the player
+  const turn = useRef<AbortController>(null) // aborted when something else cuts off the voice
   const camera = useRef<HTMLInputElement>(null)
 
   function release() {
@@ -79,7 +83,7 @@ export default function App() {
   async function hold() {
     if (held.current || busy) return
     held.current = true
-    player.current!.pause()
+    hush()
     setMessage('')
     setStatus('opening')
 
@@ -140,6 +144,7 @@ export default function App() {
 
   const sendPhoto = (photo: File, task?: Task) =>
     attempt(async () => {
+      hush()
       setStatus('working')
       const form = new FormData()
       form.append('photo', photo)
@@ -157,24 +162,38 @@ export default function App() {
     await speak(answer.reply, answer.language_code)
   }
 
-  async function speak(text: string, speechLanguage: string) {
-    setStatus('working')
-    setCanReplay(false)
-    const speech = await call('POST', '/speak', { text, language_code: speechLanguage })
-    URL.revokeObjectURL(player.current!.src)
-    player.current!.src = URL.createObjectURL(await speech.blob())
-    setCanReplay(true)
-    play()
+  function hush() {
+    player.current!.pause()
+    turn.current?.abort()
   }
 
-  function play() {
-    setStatus('speaking')
-    player.current!.currentTime = 0
-    player.current!.play().catch((error: Error) => {
-      if (error.name === 'AbortError') return // the user started a new recording
-      setStatus('idle')
-      setMessage('Tap "Play again" to hear Saathi.')
-    })
+  async function speak(text: string, speechLanguage: string) {
+    hush()
+    setStatus('working')
+    setSaying(text)
+    const { signal } = (turn.current = new AbortController())
+    const audio = player.current!
+    // Hearing the last thing again is free, and must not wait: iPhones want play() right at the tap.
+    const again = loaded.current === text
+    if (!again) loaded.current = ''
+    try {
+      const speech = again
+        ? null
+        : await call('POST', '/speak', { text, language_code: speechLanguage }, signal)
+      await playSpeech(audio, speech, () => (loaded.current = text))
+    } catch (error) {
+      if (signal.aborted) return
+      audio.pause()
+      throw error
+    }
+  }
+
+  const isSaying = (text: string) => status === 'speaking' && saying === text
+
+  function listen(text: string, speechLanguage: string) {
+    if (!isSaying(text)) return void attempt(() => speak(text, speechLanguage))
+    hush()
+    setStatus('idle')
   }
 
   const isHoldKey = (key: string) => key === ' ' || key === 'Enter'
@@ -222,9 +241,14 @@ export default function App() {
                   </p>
                 )}
                 {reply && (
-                  <p className="reply" lang={reply.language_code}>
-                    {reply.reply}
-                  </p>
+                  <div className="reply">
+                    <p lang={reply.language_code}>{reply.reply}</p>
+                    <Listen
+                      on={isSaying(reply.reply)}
+                      busy={busy}
+                      onClick={() => listen(reply.reply, reply.language_code)}
+                    />
+                  </div>
                 )}
               </>
             ) : (
@@ -263,9 +287,6 @@ export default function App() {
             <div className="actions">
               <button disabled={busy} onClick={() => camera.current!.click()}>
                 Photograph a bill
-              </button>
-              <button disabled={!canReplay || status !== 'idle'} onClick={play}>
-                Play again
               </button>
             </div>
             <input
@@ -307,7 +328,8 @@ export default function App() {
               onChange={refresh}
               busy={busy}
               onPhoto={sendPhoto}
-              onSpeak={(text, lang) => void attempt(() => speak(text, lang))}
+              isSaying={isSaying}
+              onSpeak={listen}
               attempt={attempt}
             />
           ))}
@@ -319,7 +341,11 @@ export default function App() {
         <p>Drawings inspired by the painting of the Warli people of Maharashtra.</p>
       </footer>
 
-      <audio ref={player} onEnded={() => setStatus('idle')} />
+      <audio
+        ref={player}
+        onPlaying={() => setStatus((now) => (now === 'working' ? 'speaking' : now))}
+        onEnded={() => setStatus((now) => (now === 'speaking' ? 'idle' : now))}
+      />
     </>
   )
 }

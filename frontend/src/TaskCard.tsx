@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { call, type Doc, type Step, type Task } from './api'
+import Listen from './Listen'
 import { Scene } from './Warli'
 
 const SURE = 0.8 // below this, ask the user to check what Sarvam Vision read
@@ -24,11 +25,14 @@ type Props = {
   busy: boolean
   onChange: () => Promise<void>
   onPhoto: (photo: File, task: Task) => void
+  isSaying: (text: string) => boolean
+  /** Says the text, or stops if it is being said. */
   onSpeak: (text: string, language: string) => void
   attempt: (work: () => Promise<void>) => Promise<void>
 }
 
-export default function TaskCard({ task, open, busy, onChange, onPhoto, onSpeak, attempt }: Props) {
+export default function TaskCard(props: Props) {
+  const { task, open, busy, onChange, onPhoto, isSaying, onSpeak, attempt } = props
   const camera = useRef<HTMLInputElement>(null)
   const draftBox = useRef<HTMLDivElement>(null)
   const [copied, setCopied] = useState(false)
@@ -152,9 +156,11 @@ export default function TaskCard({ task, open, busy, onChange, onPhoto, onSpeak,
                 Translate
               </button>
             )}
-            <button disabled={busy} onClick={() => onSpeak(draft.body, draft.lang)}>
-              Listen
-            </button>
+            <Listen
+              on={isSaying(draft.body)}
+              busy={busy}
+              onClick={() => onSpeak(draft.body, draft.lang)}
+            />
           </div>
         </div>
       )}

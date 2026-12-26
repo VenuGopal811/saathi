@@ -22,9 +22,9 @@ async def main() -> int:
         last_id = session.exec(select(func.max(db.CallLog.id))).one() or 0
 
     async def speak_then_transcribe():
-        audio = await sarvam.text_to_speech(LINE)
+        audio = b"".join([piece async for piece in sarvam.text_to_speech(LINE)])
         print(f"     Bulbul made {len(audio)} bytes, sending them to Saaras")
-        return await sarvam.speech_to_text(audio, "smoke.wav", "audio/wav")
+        return await sarvam.speech_to_text(audio, "smoke.mp3", "audio/mpeg")
 
     bill = Path(__file__).parent / "sample_bill.png"
     checks = {

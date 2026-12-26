@@ -4,11 +4,10 @@ Prices and limits come from docs.sarvam.ai, read on 26 Dec 2026.
 """
 
 import asyncio
-import base64
 import json
 import os
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from hashlib import sha256
 
@@ -55,6 +54,7 @@ async def _logged(product: str):
         yield row
         row.ok = True
     except (httpx.HTTPError, TimeoutError) as e:
+        row.ok = False
         raise SarvamError(f"Could not reach Sarvam ({product}).") from e
     finally:
         row.ms = round((time.perf_counter() - start) * 1000)
@@ -63,16 +63,23 @@ async def _logged(product: str):
             session.commit()
 
 
-async def _request(method: str, path: str, **kwargs) -> dict:
+@asynccontextmanager
+async def _open(method: str, path: str, **kwargs):
     key = os.environ.get("SARVAM_API_KEY")
     if not key:
         raise SarvamError("SARVAM_API_KEY is not set. Add it to .env and restart.")
-    response = await http.request(
-        method, path, headers={"api-subscription-key": key}, **kwargs
-    )
-    if response.is_error:
-        raise SarvamError(f"Sarvam returned {response.status_code}: {response.text[:300]}")
-    return response.json()
+    headers = {"api-subscription-key": key}
+    async with http.stream(method, path, headers=headers, **kwargs) as response:
+        if response.is_error:
+            await response.aread()
+            raise SarvamError(f"Sarvam returned {response.status_code}: {response.text[:300]}")
+        yield response
+
+
+async def _request(method: str, path: str, **kwargs) -> dict:
+    async with _open(method, path, **kwargs) as response:
+        await response.aread()
+        return response.json()
 
 
 async def _cached(product: str, file: bytes, call: Callable[[], Awaitable[dict]]) -> dict:
@@ -133,23 +140,29 @@ async def chat(messages: list[dict], schema: dict | None = None, max_tokens: int
         return content
 
 
-async def text_to_speech(text: str, language_code: str | None = "hi-IN") -> bytes:
-    """Bulbul v4 Flash. Returns WAV bytes. Languages Bulbul lacks use the Hindi voice."""
+async def text_to_speech(
+    text: str, language_code: str | None = "hi-IN"
+) -> AsyncIterator[bytes]:
+    """Bulbul v4 Flash. Yields MP3 while it is being made, from up to 3,500 characters.
+
+    Languages Bulbul lacks use the Hindi voice.
+    """
     if language_code not in VOICES:
         language_code = "hi-IN"
-    async with _logged("bulbul:v4-flash") as row:
-        result = await _request(
-            "POST",
-            "/text-to-speech",
-            json={
-                "model": "bulbul:v4-flash",
-                "text": text,
-                "language_code": language_code,
-                "speaker": VOICES[language_code],
-            },
-        )
+    body = {
+        "model": "bulbul:v4-flash",
+        "text": text,
+        "language_code": language_code,
+        "speaker": VOICES[language_code],
+    }
+    async with (
+        _logged("bulbul:v4-flash") as row,
+        _open("POST", "/text-to-speech/stream", json=body) as response,
+    ):
         row.credits = len(text) * 2 / 1000
-        return base64.b64decode(result["audios"][0])
+        row.ok = True  # a listener who hangs up early is not a failed call
+        async for part in response.aiter_bytes():
+            yield part
 
 
 async def read_fields(file: bytes, filename: str, content_type: str, schema: dict) -> dict:
