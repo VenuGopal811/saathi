@@ -35,6 +35,11 @@ export type Task = {
 
 export type AgentReply = { reply: string; language_code: string; task: Task | null }
 
+// The backend's own address when online. On your computer Vite passes calls on to it.
+const BACKEND = import.meta.env.VITE_API_URL || location.origin
+// There are no accounts. This random id is what lets a browser open its own tasks and no others.
+const OWNER: string = (localStorage.owner ??= crypto.randomUUID())
+
 export async function call(
   method: string,
   url: string,
@@ -42,11 +47,11 @@ export async function call(
   signal?: AbortSignal,
 ) {
   const form = body instanceof FormData
-  const response = await fetch(url, {
+  const response = await fetch(new URL(url, BACKEND), {
     method,
     signal,
     body: form ? body : body && JSON.stringify(body),
-    headers: body && !form ? { 'Content-Type': 'application/json' } : undefined,
+    headers: { 'X-Owner': OWNER, ...(body && !form && { 'Content-Type': 'application/json' }) },
   }).catch(() => {
     throw new Error('Saathi could not be reached. Check the connection and try again.')
   })

@@ -71,6 +71,7 @@ class Plan(BaseModel):
 
 
 class State(TypedDict, total=False):
+    owner: str
     text: str
     language: str
     source: str
@@ -108,6 +109,7 @@ async def plan(state: State) -> State:
             return {"task_id": None}
         planned = None  # a photographed bill is always a chore
     task = db.Task(
+        owner=state["owner"],
         title=planned.title if planned else state["text"],
         title_lang=state["language"],
         due_date=resolve_due(planned.due if planned else state["text"], today()),

@@ -1,9 +1,12 @@
+import os
 from datetime import UTC, date, datetime
 from pathlib import Path
 
 from sqlmodel import JSON, Field, Relationship, SQLModel, create_engine
 
-engine = create_engine(f"sqlite:///{Path(__file__).parent / 'saathi.db'}")
+# Online, Railway names the disk that survives restarts. Elsewhere the file sits next to the code.
+folder = Path(os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", Path(__file__).parent))
+engine = create_engine(f"sqlite:///{folder / 'saathi.db'}")
 
 
 class CallLog(SQLModel, table=True):
@@ -32,6 +35,7 @@ class TaskFields(SQLModel):
 
 class Task(TaskFields, table=True):
     id: int | None = Field(default=None, primary_key=True)
+    owner: str = Field(index=True)  # the random id of the browser it was made in
     steps: list["Step"] = Relationship(
         cascade_delete=True, sa_relationship_kwargs={"order_by": "Step.order"}
     )

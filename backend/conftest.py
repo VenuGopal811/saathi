@@ -39,5 +39,5 @@ def sarvam_api(monkeypatch, tmp_path):
 
 @pytest.fixture
 def client(sarvam_api):
-    with TestClient(app) as test_client:
+    with TestClient(app, headers={"X-Owner": "a" * 36}) as test_client:
         yield test_client

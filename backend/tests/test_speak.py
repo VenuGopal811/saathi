@@ -38,13 +38,17 @@ def test_speak_passes_sound_on_while_sarvam_is_still_making_it(client, sarvam_ap
 
 
 @pytest.mark.parametrize(
-    "answer", [httpx.Response(429, json={"error": "Rate limit"}), httpx.Response(200, content=b"")]
+    "answer, problem",
+    [
+        (httpx.Response(429, json={"error": "Rate limit"}), "Saathi is busy"),
+        (httpx.Response(200, content=b""), "no sound"),
+    ],
 )
-def test_speak_answers_with_an_error_when_there_is_no_sound(client, sarvam_api, answer):
+def test_speak_answers_with_an_error_when_there_is_no_sound(client, sarvam_api, answer, problem):
     sarvam_api["/text-to-speech/stream"] = answer
     response = client.post("/speak", json={"text": "ठीक है"})
     assert response.status_code == 502
-    assert "Sarvam" in response.json()["detail"]
+    assert problem in response.json()["detail"]
 
 
 def test_speak_logs_a_break_as_failed_and_an_early_goodbye_as_fine(client, sarvam_api):

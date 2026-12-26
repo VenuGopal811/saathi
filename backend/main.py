@@ -1,8 +1,12 @@
+import asyncio
 import logging
-from contextlib import asynccontextmanager
+import os
+from contextlib import asynccontextmanager, suppress
 from typing import Annotated, Literal
 
-from fastapi import FastAPI, Form, HTTPException, Request, UploadFile
+import httpx
+from fastapi import FastAPI, Form, Header, HTTPException, Request, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlmodel import Session, col, select
@@ -14,13 +18,32 @@ from bill import read_bill
 from sarvam import SarvamError
 
 
+async def keep_awake(address: str):
+    """Railway's free plan puts an app to sleep after 5 quiet minutes, and waking it is slow."""
+    async with httpx.AsyncClient() as http:
+        while True:
+            await asyncio.sleep(240)
+            with suppress(httpx.HTTPError):
+                await http.get(f"https://{address}/usage")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     db.create_tables()
+    address = os.environ.get("RAILWAY_PUBLIC_DOMAIN")
+    awake = address and asyncio.create_task(keep_awake(address))
     yield
+    if awake:
+        awake.cancel()
 
 
 app = FastAPI(title="Saathi", lifespan=lifespan)
+# Online, the page lives on another address. Any page may call: there are no cookies to abuse, and
+# tasks open only with their owner's id.
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+# There are no accounts. Each browser makes up a random id, and only that id reaches its tasks.
+Owner = Annotated[str, Header(alias="X-Owner", min_length=32, max_length=64)]
 
 
 @app.exception_handler(SarvamError)
@@ -103,28 +126,31 @@ class StepUpdate(BaseModel):
     done: bool
 
 
-def load_task(session: Session, task_id: int) -> db.Task:
+def load_task(session: Session, owner: str, task_id: int) -> db.Task:
     task = session.get(db.Task, task_id)
-    if not task:
+    if not task or task.owner != owner:
         raise HTTPException(404, "That task no longer exists.")
     return task
 
 
-def agent_reply(reply: str, language: str, task_id: int | None) -> AgentReply:
+def agent_reply(owner: str, reply: str, language: str, task_id: int | None) -> AgentReply:
     with Session(db.engine) as session:
-        task = db.TaskOut.model_validate(load_task(session, task_id)) if task_id else None
+        task = db.TaskOut.model_validate(load_task(session, owner, task_id)) if task_id else None
         return AgentReply(reply=reply, language_code=language, task=task)
 
 
 @app.post("/agent")
-async def run_agent(body: AgentRequest) -> AgentReply:
+async def run_agent(owner: Owner, body: AgentRequest) -> AgentReply:
     language = body.language_code or "hi-IN"
-    state = await agent.ainvoke({"text": body.text, "language": language, "source": "voice"})
-    return agent_reply(state["reply"], language, state["task_id"])
+    state = await agent.ainvoke(
+        {"owner": owner, "text": body.text, "language": language, "source": "voice"}
+    )
+    return agent_reply(owner, state["reply"], language, state["task_id"])
 
 
 @app.post("/doc")
 async def doc(
+    owner: Owner,
     photo: UploadFile,
     task_id: Annotated[int | None, Form()] = None,
     language_code: Annotated[str, Form()] = "hi-IN",
@@ -135,32 +161,34 @@ async def doc(
     data = await read_upload(photo, MAX_PHOTO_BYTES, "photo")
     if task_id:
         with Session(db.engine) as session:
-            load_task(session, task_id)  # fail before paying to read the photo
+            load_task(session, owner, task_id)  # fail before paying to read the photo
 
     bill, confidence = await read_bill(data, photo.filename or "photo", photo.content_type)
     if not bill.model_dump(exclude_none=True):
         raise HTTPException(422, "No bill details found. Try a closer, brighter photo.")
     if not task_id:
+        text = f"Pay this: {bill.in_words()}"
         state = await agent.ainvoke(
-            {"text": f"Pay this: {bill.in_words()}", "language": language_code, "source": "doc"}
+            {"owner": owner, "text": text, "language": language_code, "source": "doc"}
         )
         task_id = state["task_id"]
     with Session(db.engine) as session:
-        task = load_task(session, task_id)
+        task = load_task(session, owner, task_id)
         task.due_date = bill.due_date or task.due_date
         session.merge(db.DocFields(task_id=task_id, confidence=confidence, **bill.model_dump()))
         session.commit()
     reply = await say(f"I read it: {bill.in_words()}. Please check it once.", language_code)
-    return agent_reply(reply, language_code, task_id)
+    return agent_reply(owner, reply, language_code, task_id)
 
 
 @app.post("/draft")
-async def redo_draft(body: DraftRequest) -> db.Draft:
+async def redo_draft(owner: Owner, body: DraftRequest) -> db.Draft:
     """Writes a saved draft again in another language or script."""
     with Session(db.engine, expire_on_commit=False) as session:
         draft = session.get(db.Draft, body.draft_id)
         if not draft:
             raise HTTPException(404, "That draft no longer exists.")
+        load_task(session, owner, draft.task_id)
         draft.lang, draft.script = body.lang, body.script
         draft.body = await write_draft(draft)
         session.commit()
@@ -168,10 +196,12 @@ async def redo_draft(body: DraftRequest) -> db.Draft:
 
 
 @app.get("/tasks")
-def list_tasks() -> list[db.TaskOut]:
+def list_tasks(owner: Owner) -> list[db.TaskOut]:
     with Session(db.engine) as session:
         tasks = session.exec(
-            select(db.Task).order_by(
+            select(db.Task)
+            .where(db.Task.owner == owner)
+            .order_by(
                 col(db.Task.status).desc(),  # pending before done
                 col(db.Task.due_date).asc().nulls_last(),
                 col(db.Task.id).desc(),
@@ -181,27 +211,38 @@ def list_tasks() -> list[db.TaskOut]:
 
 
 @app.patch("/tasks/{task_id}")
-def update_task(task_id: int, body: TaskUpdate) -> db.TaskOut:
+def update_task(owner: Owner, task_id: int, body: TaskUpdate) -> db.TaskOut:
     with Session(db.engine) as session:
-        task = load_task(session, task_id)
+        task = load_task(session, owner, task_id)
         task.status = body.status
         session.commit()
         return db.TaskOut.model_validate(task)
 
 
 @app.delete("/tasks/{task_id}", status_code=204)
-def delete_task(task_id: int) -> None:
+def delete_task(owner: Owner, task_id: int) -> None:
     with Session(db.engine) as session:
-        session.delete(load_task(session, task_id))
+        session.delete(load_task(session, owner, task_id))
         session.commit()
 
 
 @app.patch("/steps/{step_id}")
-def update_step(step_id: int, body: StepUpdate) -> db.TaskOut:
+def update_step(owner: Owner, step_id: int, body: StepUpdate) -> db.TaskOut:
     with Session(db.engine) as session:
         step = session.get(db.Step, step_id)
         if not step:
             raise HTTPException(404, "That step no longer exists.")
+        task = load_task(session, owner, step.task_id)
         step.done = body.done
         session.commit()
-        return db.TaskOut.model_validate(load_task(session, step.task_id))
+        return db.TaskOut.model_validate(task)
+
+
+@app.get("/usage")
+def usage() -> dict[str, float]:
+    """Estimated Sarvam credits, to see in time that they are running low."""
+    return {
+        "last_24_hours": sarvam.credits_used(days=1),
+        "daily_limit": sarvam.DAILY_CREDITS,
+        "in_total": sarvam.credits_used(),
+    }

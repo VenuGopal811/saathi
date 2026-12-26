@@ -5,19 +5,25 @@ Prices and limits come from docs.sarvam.ai, read on 26 Dec 2026.
 
 import asyncio
 import json
+import logging
 import os
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 
 import httpx
 from dotenv import load_dotenv
-from sqlmodel import Session
+from sqlmodel import Session, func, select
 
 import db
 
 load_dotenv()  # looks for .env in this folder and the ones above it
+log = logging.getLogger("uvicorn.error")
+
+# shortcut: one daily limit shared by everyone, give each visitor their own if strangers use it up
+DAILY_CREDITS = float(os.environ.get("DAILY_CREDITS", 100))
 
 # Retries cover failed connections only, so no call is ever billed twice.
 http = httpx.AsyncClient(
@@ -63,16 +69,30 @@ async def _logged(product: str):
             session.commit()
 
 
+def credits_used(days: int | None = None) -> float:
+    """Estimated credits, over the last days or in total."""
+    credits = select(func.sum(db.CallLog.credits))
+    if days:
+        credits = credits.where(db.CallLog.at > datetime.now(UTC) - timedelta(days=days))
+    with Session(db.engine) as session:
+        return round(session.exec(credits).one() or 0, 2)
+
+
 @asynccontextmanager
 async def _open(method: str, path: str, **kwargs):
     key = os.environ.get("SARVAM_API_KEY")
     if not key:
         raise SarvamError("SARVAM_API_KEY is not set. Add it to .env and restart.")
+    if credits_used(days=1) >= DAILY_CREDITS:
+        raise SarvamError("Saathi has done all it can for today. Please try again tomorrow.")
     headers = {"api-subscription-key": key}
     async with http.stream(method, path, headers=headers, **kwargs) as response:
         if response.is_error:
             await response.aread()
-            raise SarvamError(f"Sarvam returned {response.status_code}: {response.text[:300]}")
+            log.warning("Sarvam returned %s: %s", response.status_code, response.text[:300])
+            if response.status_code == 429:
+                raise SarvamError("Saathi is busy. Please try again in a minute.")
+            raise SarvamError(f"Sarvam could not do this ({response.status_code}). Try again.")
         yield response
 
 
