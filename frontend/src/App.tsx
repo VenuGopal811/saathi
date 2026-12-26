@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { call, type AgentReply, type Task } from './api'
 import TaskCard from './TaskCard'
+import { Dance, Mark, Scene, Village } from './Warli'
 
 const MAX_RECORDING_MS = 29_000 // Saaras accepts up to 30 s per call
 const MIN_RECORDING_MS = 400
@@ -14,6 +15,18 @@ const LABELS: Record<Status, string> = {
   working: 'Working on it',
   speaking: 'Speaking',
 }
+
+const TEXT_SIZES: [string, string, string][] = [
+  ['A-', 'Smaller text', '93.75%'],
+  ['A', 'Normal text', '100%'],
+  ['A+', 'Larger text', '118.75%'],
+]
+
+const HOW: [string, string][] = [
+  ['speak', 'Say one chore in your own language.'],
+  ['document', 'Saathi writes the small steps, the message or the bill details.'],
+  ['finish', 'You do the last step. Saathi never sends or pays for you.'],
+]
 
 export default function App() {
   const [status, setStatus] = useState<Status>('idle')
@@ -168,91 +181,141 @@ export default function App() {
 
   return (
     <main data-status={status}>
-      <header>Saathi</header>
+      <div className="strip">
+        <a href="#speak">Skip to main content</a>
+        <span role="group" aria-label="Text size">
+          {TEXT_SIZES.map(([label, name, size]) => (
+            <button
+              key={label}
+              aria-label={name}
+              onClick={() => void (document.documentElement.style.fontSize = size)}
+            >
+              {label}
+            </button>
+          ))}
+        </span>
+      </div>
 
-      <section className="said" aria-live="polite">
-        {transcript || reply ? (
+      <header>
+        <Mark />
+        <p>
+          <strong>
+            <span lang="hi">साथी</span> Saathi
+          </strong>
+          Your companion for pending work
+        </p>
+      </header>
+
+      <nav aria-label="Main">
+        <a href="#speak">Speak</a>
+        <a href="#tasks">My tasks</a>
+      </nav>
+
+      <div className="wall" id="speak">
+        <section className="said" aria-live="polite">
+          {transcript || reply ? (
+            <>
+              {transcript && (
+                <p className="transcript" lang={language}>
+                  {transcript}
+                </p>
+              )}
+              {reply && (
+                <p className="reply" lang={reply.language_code}>
+                  {reply.reply}
+                </p>
+              )}
+            </>
+          ) : (
+            <h1 className="transcript">Tell me one thing you keep putting off.</h1>
+          )}
+        </section>
+
+        <section className="talk" aria-label="Speak to Saathi">
+          <div className="ring">
+            <Dance />
+            <button
+              className="mic"
+              aria-label="Hold and speak"
+              aria-disabled={status === 'opening' || status === 'working'}
+              onPointerDown={(event) => event.button === 0 && void hold()}
+              onKeyDown={(event) => {
+                if (!isHoldKey(event.key)) return
+                event.preventDefault()
+                if (!event.repeat) void hold()
+              }}
+              onKeyUp={(event) => isHoldKey(event.key) && release()}
+              onContextMenu={(event) => event.preventDefault()}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="9" y="3" width="6" height="11" rx="3" />
+                <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" />
+              </svg>
+            </button>
+          </div>
+          <p className="label" aria-live="polite">
+            {LABELS[status]}
+          </p>
+          <p className="message" role="status">
+            {message}
+          </p>
+          <div className="actions">
+            <button disabled={busy} onClick={() => camera.current!.click()}>
+              Photograph a bill
+            </button>
+            <button disabled={!canReplay || status !== 'idle'} onClick={play}>
+              Play again
+            </button>
+          </div>
+          <input
+            ref={camera}
+            type="file"
+            accept="image/jpeg,image/png"
+            capture="environment"
+            hidden
+            onChange={(event) => {
+              const photo = event.target.files?.[0]
+              event.target.value = ''
+              if (photo) void sendPhoto(photo)
+            }}
+          />
+        </section>
+        <Village />
+      </div>
+
+      <section className="tasks" id="tasks">
+        <h2>My tasks</h2>
+        {tasks.length === 0 && (
           <>
-            {transcript && (
-              <p className="transcript" lang={language}>
-                {transcript}
-              </p>
-            )}
-            {reply && (
-              <p className="reply" lang={reply.language_code}>
-                {reply.reply}
-              </p>
-            )}
+            <p>No tasks yet. This is how it works.</p>
+            <ul className="how">
+              {HOW.map(([scene, text]) => (
+                <li key={scene}>
+                  <Scene of={scene} />
+                  {text}
+                </li>
+              ))}
+            </ul>
           </>
-        ) : (
-          <p className="transcript hint">Tell me one thing you keep putting off.</p>
         )}
+        {tasks.map((task) => (
+          <TaskCard
+            key={task.id}
+            task={task}
+            open={task.id === reply?.task?.id}
+            onChange={refresh}
+            busy={busy}
+            onPhoto={sendPhoto}
+            onSpeak={(text, lang) => void attempt(() => speak(text, lang))}
+            attempt={attempt}
+          />
+        ))}
       </section>
 
       <footer>
-        <p className="message" role="status">
-          {message}
-        </p>
-        <button
-          className="mic"
-          aria-label="Hold and speak"
-          aria-disabled={status === 'opening' || status === 'working'}
-          onPointerDown={(event) => event.button === 0 && void hold()}
-          onKeyDown={(event) => {
-            if (!isHoldKey(event.key)) return
-            event.preventDefault()
-            if (!event.repeat) void hold()
-          }}
-          onKeyUp={(event) => isHoldKey(event.key) && release()}
-          onContextMenu={(event) => event.preventDefault()}
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <rect x="9" y="3" width="6" height="11" rx="3" />
-            <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" />
-          </svg>
-        </button>
-        <p className="label" aria-live="polite">
-          {LABELS[status]}
-        </p>
-        <div className="actions">
-          <button disabled={busy} onClick={() => camera.current!.click()}>
-            Photograph a bill
-          </button>
-          <button disabled={!canReplay || status !== 'idle'} onClick={play}>
-            Play again
-          </button>
-        </div>
-        <input
-          ref={camera}
-          type="file"
-          accept="image/jpeg,image/png"
-          capture="environment"
-          hidden
-          onChange={(event) => {
-            const photo = event.target.files?.[0]
-            event.target.value = ''
-            if (photo) void sendPhoto(photo)
-          }}
-        />
+        <p>Saathi is a hackathon project. It is not a government website.</p>
+        <p>Drawings inspired by the painting of the Warli people of Maharashtra.</p>
       </footer>
-
-      {tasks.length > 0 && (
-        <section className="tasks">
-          <h2>Tasks</h2>
-          {tasks.map((task) => (
-            <TaskCard
-              key={task.id}
-              task={task}
-              open={task.id === reply?.task?.id}
-              onChange={refresh}
-              busy={busy}
-              onPhoto={sendPhoto}
-              onSpeak={(text, lang) => void attempt(() => speak(text, lang))}
-              attempt={attempt}
-            />
-          ))}
-        </section>
-      )}
 
       <audio ref={player} onEnded={() => setStatus('idle')} />
     </main>

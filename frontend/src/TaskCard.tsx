@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { call, type Doc, type Step, type Task } from './api'
+import { Scene } from './Warli'
 
 const SURE = 0.8 // below this, ask the user to check what Sarvam Vision read
 
@@ -49,6 +50,7 @@ export default function TaskCard({ task, open, busy, onChange, onPhoto, onSpeak,
   return (
     <details className="task" open={open} data-done={task.status === 'done'}>
       <summary>
+        <Scene of={task.category} />
         <span lang={task.title_lang}>{task.title}</span>
         <small>
           {task.status === 'done' ? 'Done' : task.due_date ? showDate(task.due_date) : 'No date'}

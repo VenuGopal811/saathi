@@ -26,6 +26,7 @@ export type Task = {
   title: string
   title_lang: string
   due_date: string | null
+  category: string
   status: 'pending' | 'done'
   steps: Step[]
   doc: Doc | null
