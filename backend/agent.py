@@ -4,7 +4,7 @@ import logging
 from typing import Literal, TypedDict
 
 from langgraph.graph import END, START, StateGraph
-from pydantic import BaseModel, ValidationError, model_validator
+from pydantic import BaseModel, Field, ValidationError, model_validator
 from sqlmodel import Session
 
 import db
@@ -17,11 +17,11 @@ SYSTEM = """You are Saathi. Turn what the user said into one JSON plan.
 Write title, steps and reply in the language {language}, in its own script, in simple everyday words.
 intent: draft_message if they want to write or send something to someone, like a wish, a message, a complaint or a letter. add_task for any other chore. other if it is not a chore.
 title: the chore in a few words.
-due: when it is due, as one of: today, tomorrow, day after tomorrow, an English weekday name, "in N days", "D Month", end of month. null if they did not say. Never work out a date yourself. In Hindi, kal is tomorrow and parso is day after tomorrow.
-steps: 2 to 4 tiny steps the user does themselves. The first one takes under 2 minutes. Empty for other.
+due: when it is due, as one of: today, tomorrow, day after tomorrow, an English weekday name, "in N days", "5th", "5 January", end of month. null if they did not say. Never work out a date yourself. In Hindi, kal is tomorrow and parso is day after tomorrow.
+steps: 2 to 4 tiny steps the user does themselves, in order. The first must be so small it takes under 2 minutes at home, like opening an app, finding a paper or reading the draft. The draft is already written, so never ask them to write it.
 action: draft for the step where the user checks and sends the draft, camera for a step where they photograph a bill or form, otherwise none.
 draft: only for draft_message, otherwise null. kind is casual for family and friends, formal for offices, societies and officials. text_en is the whole message in simple English, as the user would say it: 1 to 3 sentences if casual, a complete short letter with a subject line if formal. Use only what they told you. Where a needed fact is missing, put a placeholder like [your name].
-reply: one short sentence saying you have noted the chore, or that the draft is ready to check. You only take notes. You cannot send, pay, book or do the chore, so never say it is done or will be done."""
+reply: one short sentence saying you have noted the chore, or that the draft is ready to check. For other, answer warmly and ask what they have been putting off. You only take notes. You cannot send, pay, book or do the chore, so never say it is done or will be done."""
 
 
 DRAFT_LIMITS = {"casual": 1000, "formal": 2000}  # what Mayura and Sarvam Translate accept
@@ -42,7 +42,7 @@ class Plan(BaseModel):
     title: str
     due: str | None
     category: Literal["bill", "message", "document", "errand", "health", "other"]
-    steps: list[PlannedStep]
+    steps: list[PlannedStep] = Field(min_length=2, max_length=4)  # ignored for other
     draft: PlannedDraft | None
     reply: str
 
@@ -50,8 +50,8 @@ class Plan(BaseModel):
     def is_complete(self):
         if not self.reply.strip():
             raise ValueError("reply is empty")
-        if self.intent != "other" and not (self.title.strip() and 2 <= len(self.steps) <= 4):
-            raise ValueError("a chore needs a title and 2 to 4 steps")
+        if self.intent != "other" and not self.title.strip():
+            raise ValueError("a chore needs a title")
         if self.intent == "draft_message":
             if not self.draft or not self.draft.text_en.strip():
                 raise ValueError("draft_message needs a draft")

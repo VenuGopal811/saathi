@@ -48,7 +48,7 @@ def test_bad_json_is_retried_once_with_the_error(client, sarvam_api):
     answers = [answer({**PLAN, "steps": []}), answer(PLAN)]
     sarvam_api[CHAT] = lambda _: answers.pop(0)
     assert say(client)["task"]["title"] == PLAN["title"]
-    assert "2 to 4 steps" in sarvam_api.sent[1].content.decode()
+    assert "at least 2 items" in sarvam_api.sent[1].content.decode()
 
 
 def test_chore_is_kept_as_a_note_when_planning_fails(client, sarvam_api):
@@ -64,7 +64,7 @@ def test_chore_is_kept_as_a_note_when_planning_fails(client, sarvam_api):
 
 
 def test_small_talk_makes_no_task(client, sarvam_api):
-    sarvam_api[CHAT] = answer({**PLAN, "intent": "other", "title": "", "steps": []})
+    sarvam_api[CHAT] = answer({**PLAN, "intent": "other", "title": ""})
     assert say(client, "kaise ho")["task"] is None
     assert client.get("/tasks").json() == []
 
