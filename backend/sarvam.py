@@ -18,7 +18,12 @@ import db
 
 load_dotenv(Path(__file__).parent.parent / ".env")
 
-http = httpx.AsyncClient(base_url="https://api.sarvam.ai", timeout=60)
+# Retries cover failed connections only, so no call is ever billed twice.
+http = httpx.AsyncClient(
+    base_url="https://api.sarvam.ai",
+    timeout=60,
+    transport=httpx.AsyncHTTPTransport(retries=2, limits=httpx.Limits(keepalive_expiry=60)),
+)
 
 # Bulbul v4 Flash voices are tuned per language, so each language gets its own.
 VOICES = {

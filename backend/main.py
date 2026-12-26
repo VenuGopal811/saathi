@@ -1,3 +1,4 @@
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request, Response, UploadFile
@@ -20,6 +21,7 @@ app = FastAPI(title="Saathi", lifespan=lifespan)
 
 @app.exception_handler(SarvamError)
 async def sarvam_failed(request: Request, error: SarvamError):
+    logging.getLogger("uvicorn.error").warning("%s cause=%r", error, error.__cause__)
     return JSONResponse({"detail": str(error)}, status_code=502)
 
 
