@@ -1,7 +1,7 @@
 from datetime import UTC, date, datetime
 from pathlib import Path
 
-from sqlmodel import Field, Relationship, SQLModel, create_engine
+from sqlmodel import JSON, Field, Relationship, SQLModel, create_engine
 
 engine = create_engine(f"sqlite:///{Path(__file__).parent / 'saathi.db'}")
 
@@ -35,6 +35,9 @@ class Task(TaskFields, table=True):
     steps: list["Step"] = Relationship(
         cascade_delete=True, sa_relationship_kwargs={"order_by": "Step.order"}
     )
+    doc: "DocFields" = Relationship(
+        cascade_delete=True, sa_relationship_kwargs={"uselist": False}
+    )
 
 
 class Step(SQLModel, table=True):
@@ -46,9 +49,19 @@ class Step(SQLModel, table=True):
     done: bool = False
 
 
+class DocFields(SQLModel, table=True):
+    task_id: int = Field(foreign_key="task.id", primary_key=True)
+    biller: str | None = None
+    amount: float | None = None
+    due_date: date | None = None
+    account_no: str | None = None
+    confidence: dict[str, float] = Field(sa_type=JSON)  # 0 to 1 for each field
+
+
 class TaskOut(TaskFields):
     id: int
     steps: list[Step]
+    doc: DocFields | None
 
 
 def create_tables() -> None:

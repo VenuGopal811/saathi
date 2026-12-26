@@ -1,4 +1,4 @@
-"""Calls each Sarvam product once with the real key. Costs about 1 rupee.
+"""Calls each Sarvam product once with the real key. Costs about 1.5 rupees.
 
 Run from backend/:  python -m scripts.smoke
 """
@@ -11,6 +11,7 @@ from sqlmodel import Session, func, select
 
 import db
 import sarvam
+from bill import read_bill
 
 LINE = "Kal bijli ka bill bharna hai."
 
@@ -31,7 +32,7 @@ async def main() -> int:
         "Sarvam 105B": sarvam.chat(
             [{"role": "user", "content": f"Give one tiny first step for this chore: {LINE}"}]
         ),
-        "Sarvam Vision": sarvam.read_document(bill.read_bytes(), bill.name, "image/png"),
+        "Sarvam Vision": read_bill(bill.read_bytes(), bill.name, "image/png"),
         "Mayura": sarvam.mayura("Pay the electricity bill tomorrow.", "hi-IN"),
         "Sarvam Translate": sarvam.sarvam_translate(
             "Pay the electricity bill tomorrow.", "ta-IN", "en-IN"

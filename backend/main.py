@@ -1,15 +1,16 @@
 import logging
 from contextlib import asynccontextmanager
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import FastAPI, HTTPException, Request, Response, UploadFile
+from fastapi import FastAPI, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlmodel import Session, col, select
 
 import db
 import sarvam
-from agent import agent
+from agent import agent, say
+from bill import read_bill
 from sarvam import SarvamError
 
 
@@ -39,15 +40,21 @@ class SpeakRequest(BaseModel):
 
 
 MAX_AUDIO_BYTES = 10 * 1024 * 1024  # far above 30 s of browser audio
+MAX_PHOTO_BYTES = 20 * 1024 * 1024
+
+
+async def read_upload(upload: UploadFile, limit: int, name: str) -> bytes:
+    data = await upload.read(limit + 1)
+    if not data:
+        raise HTTPException(400, f"The {name} is empty.")
+    if len(data) > limit:
+        raise HTTPException(413, f"The {name} is too big.")
+    return data
 
 
 @app.post("/voice")
 async def voice(audio: UploadFile) -> Transcript:
-    data = await audio.read(MAX_AUDIO_BYTES + 1)
-    if not data:
-        raise HTTPException(400, "The recording is empty.")
-    if len(data) > MAX_AUDIO_BYTES:
-        raise HTTPException(413, "The recording is too long.")
+    data = await read_upload(audio, MAX_AUDIO_BYTES, "recording")
     # Browsers send "audio/webm;codecs=opus". Sarvam wants the plain type.
     content_type = (audio.content_type or "audio/webm").split(";")[0]
     filename = f"voice.{content_type.split('/')[-1]}"
@@ -87,17 +94,48 @@ def load_task(session: Session, task_id: int) -> db.Task:
     return task
 
 
+def agent_reply(reply: str, language: str, task_id: int | None) -> AgentReply:
+    with Session(db.engine) as session:
+        task = db.TaskOut.model_validate(load_task(session, task_id)) if task_id else None
+        return AgentReply(reply=reply, language_code=language, task=task)
+
+
 @app.post("/agent")
 async def run_agent(body: AgentRequest) -> AgentReply:
     language = body.language_code or "hi-IN"
     state = await agent.ainvoke({"text": body.text, "language": language, "source": "voice"})
-    with Session(db.engine) as session:
-        task = session.get(db.Task, state["task_id"]) if state["task_id"] else None
-        return AgentReply(
-            reply=state["reply"],
-            language_code=language,
-            task=db.TaskOut.model_validate(task) if task else None,
+    return agent_reply(state["reply"], language, state["task_id"])
+
+
+@app.post("/doc")
+async def doc(
+    photo: UploadFile,
+    task_id: Annotated[int | None, Form()] = None,
+    language_code: Annotated[str, Form()] = "hi-IN",
+) -> AgentReply:
+    """Fills in a task from a bill photo, or makes a new task when none is given."""
+    if photo.content_type not in ("image/jpeg", "image/png"):
+        raise HTTPException(415, "Send a JPEG or PNG photo.")
+    data = await read_upload(photo, MAX_PHOTO_BYTES, "photo")
+    if task_id:
+        with Session(db.engine) as session:
+            load_task(session, task_id)  # fail before paying to read the photo
+
+    bill, confidence = await read_bill(data, photo.filename or "photo", photo.content_type)
+    if not bill.model_dump(exclude_none=True):
+        raise HTTPException(422, "No bill details found. Try a closer, brighter photo.")
+    if not task_id:
+        state = await agent.ainvoke(
+            {"text": f"Pay this: {bill.in_words()}", "language": language_code, "source": "doc"}
         )
+        task_id = state["task_id"]
+    with Session(db.engine) as session:
+        task = load_task(session, task_id)
+        task.due_date = bill.due_date or task.due_date
+        session.merge(db.DocFields(task_id=task_id, confidence=confidence, **bill.model_dump()))
+        session.commit()
+    reply = await say(f"I read it: {bill.in_words()}. Please check it once.", language_code)
+    return agent_reply(reply, language_code, task_id)
 
 
 @app.get("/tasks")

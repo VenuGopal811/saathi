@@ -152,14 +152,21 @@ async def text_to_speech(text: str, language_code: str | None = "hi-IN") -> byte
         return base64.b64decode(result["audios"][0])
 
 
-async def read_document(file: bytes, filename: str, content_type: str) -> str:
-    """Sarvam Vision. Runs a parse job on one page or photo and returns its text."""
+async def read_fields(file: bytes, filename: str, content_type: str, schema: dict) -> dict:
+    """Sarvam Vision. Reads the schema's fields off one photo, with a confidence for each."""
+    key = json.dumps(schema).encode() + file
+    return await _cached(
+        "sarvam-vision-v1", key, lambda: _extract(file, filename, content_type, schema)
+    )
+
+
+async def _extract(file: bytes, filename: str, content_type: str, schema: dict) -> dict:
     async with _logged("sarvam-vision-v1") as row:
         job = await _request(
             "POST",
-            "/doc-ai/v1/job/parse",
+            "/doc-ai/v1/job/extract",
             files={"file": (filename, file, content_type)},
-            data={"model": "sarvam-vision-v1"},
+            data={"schema": json.dumps(schema), "mode": "basic"},
         )
         path = f"/doc-ai/v1/job/{job['job_id']}"
         async with asyncio.timeout(120):
@@ -169,15 +176,15 @@ async def read_document(file: bytes, filename: str, content_type: str) -> str:
             ):
                 await asyncio.sleep(1)
         if status["status"] not in ("completed", "partially_completed"):
-            raise SarvamError(f"Sarvam Vision could not read {filename}: {status['status']}")
-        row.credits = status["usage"]["pages_succeeded"] * 0.5
+            raise SarvamError(f"Sarvam Vision could not read the photo: {status['status']}")
+        row.credits = 1.0  # one page, basic extract
         results = await _request("GET", f"{path}/results")
-        return "\n".join(
-            block["text"]
-            for document in results["documents"]
-            for page in document["pages"]
-            for block in sorted(page["blocks"], key=lambda b: b["reading_order"])
-        )
+        return {
+            "fields": results["result"],
+            "confidence": {
+                name: note.get("confidence", 0) for name, note in results["annotations"].items()
+            },
+        }
 
 
 async def _translate(model: str, text: str, target: str, source: str) -> str:

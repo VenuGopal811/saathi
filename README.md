@@ -15,7 +15,7 @@ cd backend
 python3.12 -m venv .venv
 source .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-python -m scripts.smoke       # calls each Sarvam product once, about 1 rupee
+python -m scripts.smoke       # calls each Sarvam product once, about 1.5 rupees
 uvicorn main:app --reload
 ```
 

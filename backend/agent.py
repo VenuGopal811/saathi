@@ -79,7 +79,9 @@ async def plan(state: State) -> State:
     """Saves the task. A chore the model could not plan is kept as a plain note."""
     planned = state["plan"]
     if planned and planned.intent == "other":
-        return {"task_id": None}
+        if state["source"] == "voice":
+            return {"task_id": None}
+        planned = None  # a photographed bill is always a chore
     task = db.Task(
         title=planned.title if planned else state["text"],
         title_lang=state["language"],
