@@ -208,7 +208,7 @@ async def mayura(text: str, target: str, source: str = "auto", script: str = "na
     """Mayura, in a colloquial tone. The 11 languages in VOICES, up to 1,000 characters."""
     output_script = "roman" if script == "roman" else "fully-native"
     return await _translate(
-        "mayura:v1", text, target, source, mode="modern-colloquial", output_script=output_script
+        "mayura:v1", text, target, source, mode="classic-colloquial", output_script=output_script
     )
 
 

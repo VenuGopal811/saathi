@@ -1,5 +1,6 @@
 """The agent: understand, plan, act, reply. One Sarvam 105B call covers understand and plan."""
 
+import asyncio
 import logging
 from typing import Literal, TypedDict
 
@@ -143,7 +144,16 @@ async def write_draft(draft: db.Draft) -> str:
         return draft.text_en
     if draft.kind == "casual" and draft.lang in sarvam.VOICES:
         return await sarvam.mayura(draft.text_en, draft.lang, "en-IN", draft.script)
-    return await sarvam.sarvam_translate(draft.text_en, draft.lang, "en-IN")
+    body = await sarvam.sarvam_translate(draft.text_en, draft.lang, "en-IN")
+    if body.strip() != draft.text_en.strip():
+        return body
+    # Sarvam Translate sometimes hands a letter back in English. Smaller pieces get through.
+    paragraphs = draft.text_en.split("\n\n")
+    pieces = [sarvam.sarvam_translate(p, draft.lang, "en-IN") for p in paragraphs if p.strip()]
+    body = "\n\n".join(await asyncio.gather(*pieces))
+    if body.strip() == draft.text_en.strip():
+        raise sarvam.SarvamError("Sarvam Translate returned the letter untranslated.")
+    return body
 
 
 async def reply(state: State) -> State:

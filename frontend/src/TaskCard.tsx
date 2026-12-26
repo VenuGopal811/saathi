@@ -1,0 +1,180 @@
+import { useRef, useState } from 'react'
+import { call, type Doc, type Step, type Task } from './api'
+
+const SURE = 0.8 // below this, ask the user to check what Sarvam Vision read
+
+const DOC_LABELS: [keyof Omit<Doc, 'confidence'>, string][] = [
+  ['biller', 'Biller'],
+  ['amount', 'Amount'],
+  ['due_date', 'Last date'],
+  ['account_no', 'Account no.'],
+]
+
+const showDate = (iso: string) =>
+  new Date(`${iso}T00:00`).toLocaleDateString('en-IN', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  })
+
+type Props = {
+  task: Task
+  open: boolean
+  busy: boolean
+  onChange: () => Promise<void>
+  onPhoto: (photo: File, task: Task) => void
+  onSpeak: (text: string, language: string) => void
+  attempt: (work: () => Promise<void>) => Promise<void>
+}
+
+export default function TaskCard({ task, open, busy, onChange, onPhoto, onSpeak, attempt }: Props) {
+  const camera = useRef<HTMLInputElement>(null)
+  const draftBox = useRef<HTMLDivElement>(null)
+  const [copied, setCopied] = useState(false)
+  const { doc, draft } = task
+  const next = task.steps.find((step) => !step.done)
+
+  const save = (method: string, url: string, body?: object) =>
+    attempt(async () => {
+      await call(method, url, body)
+      await onChange()
+    })
+
+  function start(step: Step) {
+    if (step.action === 'camera') camera.current!.click()
+    else if (step.action === 'draft' && draft) draftBox.current!.focus()
+    else onSpeak(step.text, task.title_lang)
+  }
+
+  return (
+    <details className="task" open={open} data-done={task.status === 'done'}>
+      <summary>
+        <span lang={task.title_lang}>{task.title}</span>
+        <small>
+          {task.status === 'done' ? 'Done' : task.due_date ? showDate(task.due_date) : 'No date'}
+        </small>
+      </summary>
+
+      <ol lang={task.title_lang}>
+        {task.steps.map((step) => (
+          <li key={step.id}>
+            <label>
+              <input
+                type="checkbox"
+                checked={step.done}
+                onChange={() => save('PATCH', `/steps/${step.id}`, { done: !step.done })}
+              />
+              {step.text}
+            </label>
+            {step === next && task.status === 'pending' && (
+              <button className="start" lang="en" disabled={busy} onClick={() => start(step)}>
+                Start now
+              </button>
+            )}
+          </li>
+        ))}
+      </ol>
+      <input
+        ref={camera}
+        type="file"
+        accept="image/jpeg,image/png"
+        capture="environment"
+        hidden
+        onChange={(event) => {
+          const photo = event.target.files?.[0]
+          event.target.value = ''
+          if (photo) onPhoto(photo, task)
+        }}
+      />
+
+      {doc && (
+        <dl>
+          {DOC_LABELS.map(([name, label]) => (
+            <div key={name}>
+              <dt>{label}</dt>
+              <dd>
+                {doc[name] === null
+                  ? 'Not found'
+                  : name === 'amount'
+                    ? `₹${doc.amount!.toLocaleString('en-IN')}`
+                    : name === 'due_date'
+                      ? showDate(doc.due_date!)
+                      : doc[name]}
+                {doc[name] !== null && (doc.confidence[name] ?? 0) < SURE && <mark>Please check</mark>}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+
+      {draft && (
+        <div className="draft" ref={draftBox} tabIndex={-1}>
+          <p lang={draft.lang}>{draft.body}</p>
+          <div className="actions">
+            <button
+              onClick={() =>
+                attempt(async () => {
+                  await navigator.clipboard.writeText(draft.body)
+                  setCopied(true)
+                  setTimeout(() => setCopied(false), 2000)
+                })
+              }
+            >
+              {copied ? 'Copied' : 'Copy'}
+            </button>
+            {'share' in navigator && (
+              // Closing the share sheet rejects too, and that is not an error.
+              <button onClick={() => navigator.share({ text: draft.body }).catch(() => {})}>
+                Share
+              </button>
+            )}
+            {draft.kind === 'casual' && draft.lang !== 'en-IN' && (
+              <button
+                onClick={() =>
+                  save('POST', '/draft', {
+                    draft_id: draft.id,
+                    lang: draft.lang,
+                    script: draft.script === 'roman' ? 'native' : 'roman',
+                  })
+                }
+              >
+                {draft.script === 'roman' ? 'Own script' : 'Roman script'}
+              </button>
+            )}
+            {task.title_lang !== 'en-IN' && draft.lang === 'en-IN' && (
+              <button
+                onClick={() =>
+                  save('POST', '/draft', { draft_id: draft.id, lang: task.title_lang })
+                }
+              >
+                Translate
+              </button>
+            )}
+            <button disabled={busy} onClick={() => onSpeak(draft.body, draft.lang)}>
+              Listen
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="actions">
+        <button
+          onClick={() =>
+            save('PATCH', `/tasks/${task.id}`, {
+              status: task.status === 'done' ? 'pending' : 'done',
+            })
+          }
+        >
+          {task.status === 'done' ? 'Not done yet' : 'Mark done'}
+        </button>
+        <button
+          onClick={() => {
+            if (confirm(`Delete "${task.title}"?`)) void save('DELETE', `/tasks/${task.id}`)
+          }}
+        >
+          Delete
+        </button>
+      </div>
+    </details>
+  )
+}

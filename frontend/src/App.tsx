@@ -1,42 +1,34 @@
 import { useEffect, useRef, useState } from 'react'
+import { call, type AgentReply, type Task } from './api'
+import TaskCard from './TaskCard'
 
-const ACK = 'Theek hai, maine note kar liya: '
 const MAX_RECORDING_MS = 29_000 // Saaras accepts up to 30 s per call
 const MIN_RECORDING_MS = 400
 
-type Status = 'idle' | 'opening' | 'listening' | 'writing' | 'speaking'
+type Status = 'idle' | 'opening' | 'listening' | 'working' | 'speaking'
 
 const LABELS: Record<Status, string> = {
   idle: 'Hold and speak',
   opening: 'Opening the mic',
   listening: 'Listening. Let go when done.',
-  writing: 'Writing it down',
+  working: 'Working on it',
   speaking: 'Speaking',
-}
-
-async function post(url: string, init: RequestInit) {
-  const response = await fetch(url, { method: 'POST', ...init }).catch(() => {
-    throw new Error('Saathi could not be reached. Check the connection and try again.')
-  })
-  if (!response.ok) {
-    const body = await response.json().catch(() => null)
-    throw new Error(
-      typeof body?.detail === 'string' ? body.detail : 'Something went wrong. Try again.',
-    )
-  }
-  return response
 }
 
 export default function App() {
   const [status, setStatus] = useState<Status>('idle')
   const [transcript, setTranscript] = useState('')
-  const [language, setLanguage] = useState<string | null>(null)
+  const [reply, setReply] = useState<AgentReply | null>(null)
+  const [language, setLanguage] = useState('hi-IN')
+  const [tasks, setTasks] = useState<Task[]>([])
   const [message, setMessage] = useState('')
   const [canReplay, setCanReplay] = useState(false)
 
+  const busy = status !== 'idle' && status !== 'speaking'
   const held = useRef(false)
   const recorder = useRef<MediaRecorder | null>(null)
   const player = useRef<HTMLAudioElement>(null)
+  const camera = useRef<HTMLInputElement>(null)
 
   function release() {
     held.current = false
@@ -55,8 +47,24 @@ export default function App() {
     }
   }, [])
 
+  const refresh = async () => setTasks(await (await call('GET', '/tasks')).json())
+
+  useEffect(() => void attempt(refresh), [])
+
+  /** Runs some work and shows the person what went wrong if it fails. */
+  async function attempt(work: () => Promise<void>) {
+    setMessage('')
+    try {
+      await work()
+    } catch (error) {
+      // A failed tap on a task must not hide that the mic is still on.
+      setStatus((now) => (now === 'opening' || now === 'listening' ? now : 'idle'))
+      setMessage((error as Error).message)
+    }
+  }
+
   async function hold() {
-    if (held.current || (status !== 'idle' && status !== 'speaking')) return
+    if (held.current || busy) return
     held.current = true
     player.current!.pause()
     setMessage('')
@@ -99,36 +107,51 @@ export default function App() {
     setStatus('listening')
   }
 
-  async function send(audio: Blob) {
-    setStatus('writing')
-    try {
+  const send = (audio: Blob) =>
+    attempt(async () => {
+      setStatus('working')
       const form = new FormData()
       form.append('audio', audio, 'voice')
-      const heard = await (await post('/voice', { body: form })).json()
+      const heard = await (await call('POST', '/voice', form)).json()
       if (!heard.transcript.trim()) {
         setStatus('idle')
         setMessage('Saathi heard no words. Try again, a little closer to the mic.')
         return
       }
+      const spoken = heard.language_code ?? 'hi-IN'
       setTranscript(heard.transcript)
-      setLanguage(heard.language_code)
-      setCanReplay(false)
+      setLanguage(spoken)
+      setReply(null)
+      await show(call('POST', '/agent', { text: heard.transcript, language_code: spoken }))
+    })
 
-      const speech = await post('/speak', {
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text: ACK + heard.transcript,
-          language_code: heard.language_code,
-        }),
-      })
-      URL.revokeObjectURL(player.current!.src)
-      player.current!.src = URL.createObjectURL(await speech.blob())
-      setCanReplay(true)
-      play()
-    } catch (error) {
-      setStatus('idle')
-      setMessage((error as Error).message)
-    }
+  const sendPhoto = (photo: File, task?: Task) =>
+    attempt(async () => {
+      setStatus('working')
+      const form = new FormData()
+      form.append('photo', photo)
+      form.append('language_code', task?.title_lang ?? language)
+      if (task) form.append('task_id', String(task.id))
+      setTranscript('')
+      setReply(null)
+      await show(call('POST', '/doc', form))
+    })
+
+  async function show(request: Promise<Response>) {
+    const answer: AgentReply = await (await request).json()
+    setReply(answer)
+    await refresh()
+    await speak(answer.reply, answer.language_code)
+  }
+
+  async function speak(text: string, speechLanguage: string) {
+    setStatus('working')
+    setCanReplay(false)
+    const speech = await call('POST', '/speak', { text, language_code: speechLanguage })
+    URL.revokeObjectURL(player.current!.src)
+    player.current!.src = URL.createObjectURL(await speech.blob())
+    setCanReplay(true)
+    play()
   }
 
   function play() {
@@ -147,13 +170,19 @@ export default function App() {
     <main data-status={status}>
       <header>Saathi</header>
 
-      <section aria-live="polite">
-        {transcript ? (
+      <section className="said" aria-live="polite">
+        {transcript || reply ? (
           <>
-            <p className="ack">Theek hai, maine note kar liya:</p>
-            <p className="transcript" lang={language ?? undefined}>
-              {transcript}
-            </p>
+            {transcript && (
+              <p className="transcript" lang={language}>
+                {transcript}
+              </p>
+            )}
+            {reply && (
+              <p className="reply" lang={reply.language_code}>
+                {reply.reply}
+              </p>
+            )}
           </>
         ) : (
           <p className="transcript hint">Tell me one thing you keep putting off.</p>
@@ -167,7 +196,7 @@ export default function App() {
         <button
           className="mic"
           aria-label="Hold and speak"
-          aria-disabled={status === 'opening' || status === 'writing'}
+          aria-disabled={status === 'opening' || status === 'working'}
           onPointerDown={(event) => event.button === 0 && void hold()}
           onKeyDown={(event) => {
             if (!isHoldKey(event.key)) return
@@ -185,10 +214,45 @@ export default function App() {
         <p className="label" aria-live="polite">
           {LABELS[status]}
         </p>
-        <button className="replay" disabled={!canReplay || status !== 'idle'} onClick={play}>
-          Play again
-        </button>
+        <div className="actions">
+          <button disabled={busy} onClick={() => camera.current!.click()}>
+            Photograph a bill
+          </button>
+          <button disabled={!canReplay || status !== 'idle'} onClick={play}>
+            Play again
+          </button>
+        </div>
+        <input
+          ref={camera}
+          type="file"
+          accept="image/jpeg,image/png"
+          capture="environment"
+          hidden
+          onChange={(event) => {
+            const photo = event.target.files?.[0]
+            event.target.value = ''
+            if (photo) void sendPhoto(photo)
+          }}
+        />
       </footer>
+
+      {tasks.length > 0 && (
+        <section className="tasks">
+          <h2>Tasks</h2>
+          {tasks.map((task) => (
+            <TaskCard
+              key={task.id}
+              task={task}
+              open={task.id === reply?.task?.id}
+              onChange={refresh}
+              busy={busy}
+              onPhoto={sendPhoto}
+              onSpeak={(text, lang) => void attempt(() => speak(text, lang))}
+              attempt={attempt}
+            />
+          ))}
+        </section>
+      )}
 
       <audio ref={player} onEnded={() => setStatus('idle')} />
     </main>

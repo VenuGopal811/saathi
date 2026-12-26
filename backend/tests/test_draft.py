@@ -39,6 +39,19 @@ def test_formal_draft_uses_sarvam_translate(client, sarvam_api):
     assert say(client)["task"]["draft"]["body"].startswith("sarvam-translate:v1")
 
 
+def test_letter_that_comes_back_in_english_is_translated_in_pieces(client, sarvam_api):
+    letter = "Subject: Water\n\nPlease fix it."
+    plan = {**plan_with("formal"), "draft": {"kind": "formal", "text_en": letter}}
+    sarvam_api[CHAT] = answer(plan)
+
+    def stubborn(request):
+        text = json.loads(request.content)["input"]
+        return {"translated_text": text if "\n\n" in text else "अनुवाद"}
+
+    sarvam_api["/translate"] = stubborn
+    assert say(client)["task"]["draft"]["body"] == "अनुवाद\n\nअनुवाद"
+
+
 def test_draft_stays_in_english_when_translation_fails(client, sarvam_api):
     sarvam_api[CHAT] = answer(plan_with("casual"))
     sarvam_api["/translate"] = lambda _: httpx.Response(500)
