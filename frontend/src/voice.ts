@@ -4,6 +4,16 @@ export const once = (target: EventTarget, event: string) =>
   new Promise((resolve) => target.addEventListener(event, resolve, { once: true }))
 
 /**
+ * Safari plays only a few seconds after a tap, and Saathi often needs longer to answer. But a player
+ * that a tap has started once, even with nothing in it, may speak at any time.
+ */
+export function unlock(player: HTMLAudioElement) {
+  if (player.src) return
+  player.play().catch(() => {})
+  player.pause()
+}
+
+/**
  * Plays speech, or without any, what the player already holds.
  * onLoaded runs once the whole sound is in the player, even if the browser blocks playing it.
  */

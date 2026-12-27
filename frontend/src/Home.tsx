@@ -4,7 +4,7 @@ import Guide from './Guide'
 import Listen from './Listen'
 import { startTalk, type Talk } from './talk'
 import TaskCard from './TaskCard'
-import { playSpeech } from './voice'
+import { playSpeech, unlock } from './voice'
 import { Dance, Scene, Village } from './Warli'
 
 const MAX_RECORDING_MS = 29_000 // Saaras accepts up to 30 s per call
@@ -204,6 +204,7 @@ export default function Home(props: Props) {
     setStatus('idle')
   }
 
+  const tapped = () => unlock(player.current!)
   const isHoldKey = (key: string) => key === ' ' || key === 'Enter'
 
   return (
@@ -213,7 +214,7 @@ export default function Home(props: Props) {
         <a href="#tasks">My tasks</a>
       </nav>
 
-      <main id="main" data-status={status}>
+      <main id="main" data-status={status} onTouchEnd={tapped} onClick={tapped}>
         <div className="wall" id="speak">
           <section className="said" aria-live="polite">
             {transcript || reply ? (

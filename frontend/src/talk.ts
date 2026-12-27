@@ -1,6 +1,6 @@
 import { call, type Task } from './api'
 import { openMic } from './mic'
-import { once, playSpeech } from './voice'
+import { once, playSpeech, unlock } from './voice'
 
 const QUIET_MINUTES = 15
 const NOT_FOR_SAATHI = 10
@@ -40,6 +40,8 @@ type TalkReply = {
  * or stopped. Call it right in a tap. It shows each change, and nothing with a message at the end.
  */
 export async function startTalk(task: Task, show: (talk?: Talk, message?: string) => void) {
+  const player = new Audio()
+  unlock(player)
   // Set before the new tab opens, or Chrome does not know of it in time.
   setSmallWindow(async () => {
     const small = await documentPictureInPicture.requestWindow({ width: 380, height: 340 })
@@ -53,7 +55,6 @@ export async function startTalk(task: Task, show: (talk?: Talk, message?: string
   // iPhones cut the mic behind another tab, so there the user opens the website from the panel.
   const wanted = task.lookup && task.lookup.sites?.length !== 0 && !IS_IPHONE
   let tab = wanted ? window.open('', '_blank') : null
-  const player = new Audio()
   let turn = new AbortController() // aborted when the next turn starts
   let lines: object[] = []
   let notForSaathi = 0
