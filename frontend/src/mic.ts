@@ -29,14 +29,26 @@ export type Mic = {
 export async function openMic(): Promise<Mic> {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
   const context = new AudioContext({ sampleRate: RATE })
-  const code = URL.createObjectURL(new Blob([TAP], { type: 'text/javascript' }))
-  await context.audioWorklet.addModule(code)
-  const tap = new AudioWorkletNode(context, 'tap')
-  // It plays nothing, but only what leads to the speaker is sure to run.
-  context.createMediaStreamSource(stream).connect(tap).connect(context.destination)
-
   const wake = () => void context.resume() // iPhones pause it while the page is hidden
   document.addEventListener('visibilitychange', wake)
+
+  function close() {
+    document.removeEventListener('visibilitychange', wake)
+    stream.getTracks().forEach((track) => track.stop())
+    void context.close()
+  }
+
+  let tap: AudioWorkletNode
+  try {
+    const code = URL.createObjectURL(new Blob([TAP], { type: 'text/javascript' }))
+    await context.audioWorklet.addModule(code)
+    tap = new AudioWorkletNode(context, 'tap')
+    // It plays nothing, but only what leads to the speaker is sure to run.
+    context.createMediaStreamSource(stream).connect(tap).connect(context.destination)
+  } catch (error) {
+    close() // or the mic stays on while nobody listens
+    throw error
+  }
 
   const mic: Mic = {
     deaf: true,
@@ -44,11 +56,7 @@ export async function openMic(): Promise<Mic> {
     onSpeech: () => {},
     onSaid: () => {},
     onQuiet: () => {},
-    close() {
-      document.removeEventListener('visibilitychange', wake)
-      stream.getTracks().forEach((track) => track.stop())
-      void context.close()
-    },
+    close,
   }
 
   let frames: Float32Array[] = []

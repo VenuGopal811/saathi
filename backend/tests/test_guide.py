@@ -106,6 +106,22 @@ def test_nothing_said_is_kept_and_numbers_are_hidden(client, sarvam_api, add, ta
     assert heard.credits == pytest.approx(2 * 0.49 / 60)  # 2 seconds of sound
 
 
+def test_only_their_words_end_the_talk_or_change_the_website(client, sarvam_api, add, talk):  # noqa: F811
+    sarvam_api[ROUTER] = finds("Bharat Connect", company="electricity")
+    task = add("pay BESCOM bill")
+    wild = {"wrong_site": True, "over": True}
+    first = talk(task, wild, event="start")
+    assert (first["over"], first["task"]["lookup"]["question"]) == (False, None)
+    assert talk(task, wild, hears="यह गलत है")["task"]["lookup"]["question"]
+    assert talk(task, {"over": True, "choice": "unclear"}, hears="बस, रहने दो")["over"] is True
+
+
+def test_the_page_cannot_send_a_long_talk(client, add):  # noqa: F811
+    lines = json.dumps([{"role": "user", "content": "हाँ"}] * 9)
+    response = client.post(f"/tasks/{add(None)['id']}/talk", data={"lines": lines})
+    assert response.status_code == 422
+
+
 def test_silence_and_other_people_get_no_answer(client, sarvam_api, add, talk):  # noqa: F811
     task = add(None)
     silence = talk(task, hears=" ")

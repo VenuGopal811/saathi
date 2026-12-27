@@ -65,9 +65,9 @@ async def pick(task: db.TaskOut, language: str, heard: str, lines: list[Line]) -
 
 
 async def lead(
-    task: db.TaskOut, language: str, said: str, lines: list[Line], at: int, moves: bool
+    task: db.TaskOut, language: str, said: str, lines: list[Line], at: int, spoken: bool
 ) -> BaseModel:
-    """What to say while they are at one step. Only something they said moves them to another."""
+    """What to say while they are at one step. Only their own words move them to another."""
     end = len(task.steps) + 1
     sites = task.lookup and task.lookup.sites
     rules = LEAD.format(
@@ -81,14 +81,19 @@ async def lead(
         place=f"They are at step {at}." if at < end else "Every step is done.",
         end=end,
     )
-    now = Literal[*range(1, end + 1)] if moves else Literal[at]
-    return await think(
-        task, language, rules, said, lines, now=(now, ...), wrong_site=(bool, ...)
-    )
+    now = Literal[*range(1, end + 1)] if spoken else Literal[at]
+    decides = {"now": (now, ...), "wrong_site": (bool, ...)}
+    return await think(task, language, rules, said, lines, spoken, **decides)
 
 
 async def think(
-    task: db.TaskOut, language: str, rules: str, said: str, lines: list[Line], **decides
+    task: db.TaskOut,
+    language: str,
+    rules: str,
+    said: str,
+    lines: list[Line],
+    may_be_silent: bool = True,
+    **decides,
 ) -> BaseModel:
     name, script = LANGUAGES[language]
     # What decides comes before the reply, so that the reply fits it.
@@ -108,9 +113,9 @@ async def think(
         except ValidationError as e:
             log.warning("bad turn in a talk: %s", [error["type"] for error in e.errors()])
             continue
-        if not turn.reply or is_in(script, turn.reply):
+        if is_in(script, turn.reply) or (not turn.reply and may_be_silent):
             break
-        log.warning("a turn in a talk was not in %s", name)
+        log.warning("a turn in a talk was empty or not in %s", name)
     if not turn:
         raise sarvam.SarvamError("Saathi lost the thread. Please say that again.")
     return turn

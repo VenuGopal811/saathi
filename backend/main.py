@@ -276,7 +276,7 @@ async def talk(
     sound: UploadFile | None = None,
     event: Annotated[Literal["start", "next", "quiet"] | None, Form()] = None,
     choice: Annotated[str | None, Form()] = None,
-    lines: Annotated[Json[list[guide.Line]], Form()] = [],
+    lines: Annotated[Json[Annotated[list[guide.Line], Field(max_length=8)]], Form()] = [],
 ) -> TalkReply:
     """One turn of the live talk while someone does a task: something they said or tapped.
 
@@ -324,16 +324,18 @@ async def talk(
     elif event == "next" and not heard:
         task = finish_steps(owner, task_id, at_step(task) + 1)
 
+    # Only their own words can move them on, end the talk, or say that the website is wrong.
+    spoken = said == heard
     at = at_step(task)
-    turn = await guide.lead(task, language, said, lines, at, moves=said == heard)
-    if turn.wrong_site and lookup:
+    turn = await guide.lead(task, language, said, lines, at, spoken)
+    if spoken and turn.wrong_site and lookup:
         question, found = await sites.find(lookup.need, language, again=True)
         if question:
             save_sites(owner, task_id, question, found)
             return answer(question)
     if turn.now != at:
         finish_steps(owner, task_id, turn.now)
-    return answer(turn.reply, turn.over or turn.now > len(task.steps))
+    return answer(turn.reply, spoken and turn.over or turn.now > len(task.steps))
 
 
 def at_step(task: db.TaskOut) -> int:
