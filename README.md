@@ -50,16 +50,17 @@ plain note. Dates are worked out in code, in Indian time, never by the model.
 
 **Websites.** The planner sums up what has to be looked up in a few English words, like "renew
 passport". Those words, without any number, are all that OpenRouter gets. Its model picks from
-[sites.csv](backend/sites.csv), a list of 238 official websites that were opened and checked by hand,
-so it cannot make up an address. If your bank or company is not in the list, Saathi says so and does
-not guess. To add one, add a line to the file.
+[sites.csv](backend/sites.csv), a list of 238 official websites that were each opened and checked, so
+it cannot make up an address. If your bank or company is not in the list, Saathi says so and does not
+guess. To add one, add a line to the file.
 
 **The live talk.** While a task is on, the page listens for speech itself and sends only what is said,
 never silence. It is deaf while Saathi thinks or speaks, so Saathi does not answer its own voice.
 Nothing said there is stored, and numbers of three or more digits are hidden before the language model
 sees them, in case someone says an OTP aloud. In Chrome on a computer, a small Saathi window stays on
-top of the website. On Android the voice goes on behind the website, as long as Chrome is in front.
-iPhones cut the mic on another tab, so there the talk goes on when you come back.
+top of the website. In Firefox there is only the voice. On Android the voice goes on behind the
+website, as long as Chrome is in front. iPhones cut the mic on another tab, so there the talk goes on
+when you come back.
 
 People log in with an email and a password, or with Google, and see only their own tasks. Passwords
 are stored as salted scrypt hashes, and ten wrong tries lock an account for 15 minutes. Saathi sends no
