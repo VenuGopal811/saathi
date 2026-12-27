@@ -62,7 +62,7 @@ export const LANGUAGES: [string, string][] = [
 ]
 
 // The backend's own address when online. On your computer Vite passes calls on to it.
-const BACKEND = import.meta.env.VITE_API_URL || location.origin
+export const BACKEND = import.meta.env.VITE_API_URL || location.origin
 
 /** Forgets who was logged in. The reload clears their tasks off the page. */
 export function leave() {

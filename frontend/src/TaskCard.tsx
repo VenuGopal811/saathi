@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { call, type Attempt, type Doc, type Step, type Task } from './api'
+import { BACKEND, call, type Attempt, type Doc, type Step, type Task } from './api'
 import Listen from './Listen'
 import { Scene } from './Warli'
 
@@ -51,6 +51,13 @@ export default function TaskCard(props: Props) {
     if (step.action === 'draft' && draft) draftBox.current!.focus()
     else onStart(task)
   }
+
+  /** The browser saves or opens the calendar file, and this page stays. */
+  const remind = () =>
+    attempt(async () => {
+      const file = await (await call('POST', `/tasks/${task.id}/calendar`)).json()
+      location.assign(new URL(file, BACKEND))
+    })
 
   /** If this fails, starting the task looks again, and says so. */
   function findSites() {
@@ -213,6 +220,7 @@ export default function TaskCard(props: Props) {
             Photograph the bill
           </button>
         )}
+        {task.status === 'pending' && <button onClick={remind}>Add to calendar</button>}
         <button
           onClick={() =>
             save('PATCH', `/tasks/${task.id}`, {

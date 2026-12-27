@@ -23,6 +23,8 @@ Demo video: coming on Dec 29.
 - **Hear what is left.** Tap the button or ask "aaj kya karna hai?". In about 20 seconds Saathi tells
   you what is due, the most urgent chore first, and the one small step to do now.
 - **Tick it off by voice.** Say "bijli ka bill bhar diya" and that chore is marked done.
+- **Be reminded.** Add to calendar gives you the chore as a calendar file, with a reminder at 9 AM on
+  the last day.
 
 Saathi never sends, pays or books anything. The last step is always yours.
 
@@ -69,6 +71,9 @@ when you come back.
 People log in with an email and a password, or with Google, and see only their own tasks. Passwords
 are stored as salted scrypt hashes, and ten wrong tries lock an account for 15 minutes. Saathi sends no
 email yet, so it does not check that an address is yours and cannot reset a password.
+
+**The reminder** is a calendar file (.ics). Its link works without a login, so that a phone can open it
+in its calendar, but only for 10 minutes and at an address nobody can guess.
 
 Recordings and photos are not kept. The text of a chore you say or photograph is, so the same file is
 never paid for twice.

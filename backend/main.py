@@ -1,13 +1,15 @@
 import asyncio
 import logging
 import os
+import secrets
 from contextlib import asynccontextmanager, suppress
+from datetime import datetime
 from typing import Annotated, Literal
 
 import httpx
 from fastapi import Depends, FastAPI, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field, Json
 from sqlmodel import Session
 
@@ -18,6 +20,8 @@ import sarvam
 import sites
 from agent import agent, say, whats_left, write_draft
 from bill import read_bill
+from dates import IST
+from reminder import calendar_file
 from sarvam import SarvamError
 
 
@@ -354,6 +358,29 @@ def finish_steps(owner: str, task_id: int, now: int) -> db.TaskOut:
             task.status = "done"
         session.commit()
         return db.TaskOut.model_validate(task)
+
+
+calendar_files: dict[str, str] = {}
+
+
+@app.post("/tasks/{task_id}/calendar")
+async def make_calendar_file(owner: Owner, task_id: int, request: Request) -> str:
+    """The address of the task as a calendar file. It works for 10 minutes and without a login,
+    as phones offer to add an event only when the file comes from a plain link."""
+    page = request.headers.get("origin", "")
+    key = secrets.token_urlsafe()
+    calendar_files[key] = calendar_file(read_task(owner, task_id), datetime.now(IST), page)
+    asyncio.get_running_loop().call_later(600, calendar_files.pop, key)
+    return f"/calendar/{key}.ics"
+
+
+@app.get("/calendar/{key}.ics")
+def open_calendar_file(key: str) -> Response:
+    if key not in calendar_files:
+        raise HTTPException(404, "This link has ended. Go back and tap Add to calendar again.")
+    # Shown "inline", an iPhone opens it in the calendar. As an "attachment" it only saves it.
+    headers = {"Content-Disposition": 'inline; filename="saathi.ics"'}
+    return Response(calendar_files[key], media_type="text/calendar", headers=headers)
 
 
 @app.delete("/tasks/{task_id}", status_code=204)
