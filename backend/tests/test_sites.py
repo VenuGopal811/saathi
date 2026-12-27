@@ -23,9 +23,9 @@ def add(client, sarvam_api):
         "translated_text": f"हिंदी: {json.loads(request.content)['input']}"
     }
 
-    def add(lookup: str | None, **plan) -> dict:
-        sarvam_api[CHAT] = answer({**PLAN, "lookup": lookup, **plan})
-        return say(client)["task"]
+    def add(text: str, **plan) -> dict:
+        sarvam_api[CHAT] = answer({**PLAN, "lookup": text, "name_said": text, **plan})
+        return say(client, text)["task"]
 
     return add
 
@@ -87,6 +87,14 @@ def test_an_unnamed_company_is_asked_for(client, sarvam_api, add):
     assert "BESCOM (Bengaluru)" in [site["name"] for site in lookup["sites"]]
 
 
+def test_a_company_the_model_made_up_is_left_out(client, sarvam_api, add):
+    sarvam_api[ROUTER] = finds(company="electricity")
+    for made_up in None, "TNEB":
+        task = add("current bill", lookup="pay tneb electricity bill", name_said=made_up)
+        assert look_up(client, task)["question"]
+    assert asked(sarvam_api) == ["pay electricity bill"]
+
+
 def test_a_photographed_bill_names_the_company(client, sarvam_api, add):
     sarvam_api[ROUTER] = finds(company="electricity")
     task = add("pay electricity bill")
@@ -98,19 +106,29 @@ def test_a_photographed_bill_names_the_company(client, sarvam_api, add):
 
 
 def test_a_message_to_family_is_never_looked_up(client, sarvam_api, add):
-    draft = {"kind": "casual", "text_en": "Happy birthday!"}
+    draft = {"kind": "casual", "text_en": ["Happy birthday!"]}
     sarvam_api["/translate"] = {"translated_text": "जन्मदिन मुबारक!"}
     task = add("birthday wish for Ravi", intent="draft_message", draft=draft)
     assert task["lookup"] is None
     assert client.post(f"/tasks/{task['id']}/sites").status_code == 404
 
 
+def test_words_are_enough_when_no_free_model_answers(client, sarvam_api, add):
+    sarvam_api[ROUTER] = httpx.Response(429)
+    assert look_up(client, add("renew passport"))["sites"][0]["name"] == "Passport Seva"
+    assert look_up(client, add("pay electricity bill"))["question"]
+    # Asked again the next time, as a guess is not kept.
+    sarvam_api[ROUTER] = finds("DigiLocker")
+    assert look_up(client, add("renew passport"))["sites"][0]["name"] == "DigiLocker"
+
+
 def test_a_failed_search_can_be_tried_again(client, sarvam_api, add):
-    task = add("renew passport")
+    task = add("visit the tailor")
     for bad in httpx.Response(429), {"error": "busy"}, answer({"sites": "Passport Seva"}):
         sarvam_api[ROUTER] = bad
         assert client.post(f"/tasks/{task['id']}/sites").status_code == 502
-    sarvam_api[ROUTER] = finds("Passport Seva")
+    answers = [httpx.Response(429), finds("Passport Seva")]
+    sarvam_api[ROUTER] = lambda _: answers.pop(0)
     assert look_up(client, task)["sites"][0]["name"] == "Passport Seva"
 
 

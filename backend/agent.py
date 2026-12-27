@@ -3,11 +3,19 @@
 import asyncio
 import calendar
 import logging
+import re
 import unicodedata
 from typing import Annotated, Literal, TypedDict
 
 from langgraph.graph import END, START, StateGraph
-from pydantic import BaseModel, Field, ValidationError, WithJsonSchema, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    Field,
+    ValidationError,
+    WithJsonSchema,
+    model_validator,
+)
 from sqlmodel import Session
 
 import db
@@ -34,18 +42,27 @@ LANGUAGES = {
 
 SYSTEM = """You are Saathi. Turn what the user said into one JSON plan.
 Send compact JSON on a single line, with no blanks between the parts.
-Write title, steps and reply in {language}, in its own script, in simple everyday words, whatever language the user speaks.
-intent: draft_message if they want to write or send something to someone, like a wish, a message, a complaint or a letter. add_task for anything else they want done, even if it is not clear what. other only if there is nothing to get done, like a greeting or a question about you.
-title: the chore in a few words. Add no detail they did not give.
-due: when it is due, as one of: today, tomorrow, day after tomorrow, an English weekday name, "in N days", "5th", "5 January", end of month. Translate the day to English. null if they did not say. Never work out a date yourself. In Hindi, kal is tomorrow and parso is day after tomorrow.
-steps: 2 to 4 tiny steps the user does themselves, in order. The first must be so small it takes under 2 minutes at home, like finding the last bill or reading the draft. Saathi opens the right website for them when they start, so finding or opening one is never a step. The draft is already written, so never ask them to write it.
-action: draft for the step where the user checks and sends the draft, otherwise none.
-draft: only for draft_message, otherwise null. kind is casual for family and friends, formal for offices, societies and officials. text_en is the whole message in simple English, as the user would say it: 1 to 3 sentences if casual, a complete short letter with a subject line if formal. Use only what they told you. Where a needed fact is missing, put a placeholder like [your name].
-lookup: a short English search for the website, office, shop or worker this chore needs, like "renew driving licence", "pay BESCOM electricity bill" or "repair ceiling fan". Keep the names of companies, offices and cities. Never put in a person's name, an amount, a number or a date. null if nothing has to be looked up, like for a message to family.
-reply: one short sentence saying you have noted the chore, or that the draft is ready to check. For other, nothing is saved, so never say that you noted it. Answer warmly and ask what they have been putting off. You only take notes. You cannot send, pay, book or do the chore, so never say it is done or will be done."""
+Write title, first_step, opening, steps, noted and answer in {language}, in its own script, in simple everyday words, whatever language the user speaks.
+title: the chore in a few words. Add no detail they did not give. null only if there is nothing they want done, like a greeting or a question about you.
+intent: draft_message if they want words written for a person, a company or an office, like a wish, a message, a complaint or a letter. add_task for anything else they want done, like paying, booking, calling someone or getting a paper made. other only if title is null.
+day_said: their own words for the day it is due, copied exactly. null if they named no day. How long something lasts, like 2 days of leave, or a day in the past is not when it is due.
+due: that day, as one of: today, tomorrow, day after tomorrow, an English weekday name, "in N days", "5th", "5 January", end of month. Translate the day to English. null if day_said is null. Never work out a date yourself. In Hindi, kal is tomorrow and parso is day after tomorrow.
+first_step: one tiny thing to do at home first, in under 2 minutes, like finding an old bill for its number or taking out the old passport.
+opening: the step after that, which is opening the right website or app, or getting to the right place. It must not come again in steps.
+steps: 1 to 3 more tiny steps after opening, in order, like typing in the number from the bill, and then paying.
+draft: only for draft_message, otherwise null. kind is casual for family and friends, formal for offices, societies and officials. text_en is the whole message in simple English, as the user would say it, as a list of its lines: 1 to 3 sentences in one line if casual, a complete short letter if formal, with lines for the subject, the greeting, each paragraph and the end. Use only what they told you. Where a needed fact is missing, put a placeholder like [your name].
+name_said: the company, bank, office or city they named, copied exactly. null if they named none.
+lookup: a short English search for the website, office, shop or worker this chore needs, like "renew driving licence", "pay credit card bill", "repair ceiling fan" or "complain about garbage", with name_said in it unless that is null. Never guess a name. Never put in a person's name, an amount, a number or a date. null if nothing has to be looked up, like for a message to family, a boss, a landlord or a housing society.
+noted: for add_task and draft_message, one short sentence that you have noted the chore, or that the draft is ready to check. You only take notes. You cannot send, pay, book or do the chore, so never say it is done or will be done. null for other.
+answer: for other, a short warm answer to them, and then the question what they have been putting off. null for add_task and draft_message."""
 
 
 DRAFT_LIMITS = {"casual": 1000, "formal": 2000}  # what Mayura and Sarvam Translate accept
+# The model often plans to write what Saathi has just written.
+DRAFT_STEPS = {
+    "casual": ["Read the message once.", "Send the message."],
+    "formal": ["Read the letter once.", "Send the letter."],
+}
 
 
 # Steers the model to labels dates.py knows. Not checked here, so an odd label costs only the date.
@@ -56,57 +73,97 @@ DUE = (
 )
 
 
+# English words only, so that no number can end up in it
+LOOKUP = "^[A-Za-z][A-Za-z &'.-]{2,79}$"
+
+
 def is_in(script: str, text: str) -> bool:
     return any(unicodedata.name(c, "").startswith(script) for c in text)
 
 
-class PlannedStep(BaseModel):
-    text: str
-    action: Literal["draft", "none"]
+# What the user reads. English often starts in lower case, like the examples in the rules.
+type Text = Annotated[str, AfterValidator(lambda text: text[:1].upper() + text[1:])]
+
+
+def is_said(words: str, text: str) -> bool:
+    words, text = (" ".join(part.lower().split()) for part in (words, text))
+    return words in text
 
 
 class PlannedDraft(BaseModel):
     kind: Literal["casual", "formal"]
-    text_en: str
+    # Without the pattern it is often in the user's language, and then it is not translated.
+    text_en: list[Annotated[str, WithJsonSchema({"type": "string", "pattern": "^[ !#-~]+$"})]] = (
+        Field(min_length=1, max_length=8)
+    )
+
+    @property
+    def text(self) -> str:
+        lines = [re.sub(r"^\d+[.)] ", "", line) for line in self.text_en]  # some come numbered
+        return ("\n\n" if self.kind == "formal" else " ").join(lines)
 
 
 class Plan(BaseModel):
+    title: Text | None
     intent: Literal["add_task", "draft_message", "other"]
-    title: str
+    day_said: str | None
     due: Annotated[str, WithJsonSchema({"type": "string", "pattern": DUE})] | None
     category: Literal["bill", "message", "document", "errand", "health", "other"]
-    steps: list[PlannedStep] = Field(min_length=2, max_length=4)  # ignored for other
+    first_step: Text
+    # Left out, as Saathi opens the website. With no place of its own, it ends up in the steps.
+    opening: str
+    steps: list[Text] = Field(min_length=1, max_length=3)
     draft: PlannedDraft | None
-    lookup: str | None
-    reply: str
+    name_said: str | None
+    lookup: Annotated[str, WithJsonSchema({"type": "string", "pattern": LOOKUP})] | None
+    noted: Text | None
+    answer: Text | None
+
+    @model_validator(mode="before")
+    @classmethod
+    def null_is_nothing(cls, data):
+        return {key: None if value == "null" else value for key, value in data.items()}
 
     @model_validator(mode="after")
     def is_complete(self):
         if not self.reply.strip():
-            raise ValueError("reply is empty")
+            raise ValueError("noted is empty, or for other, answer is empty")
         # Or Saathi says that it noted a chore, while nothing is saved.
-        if self.intent == "other" and (self.lookup or "?" not in self.reply):
-            raise ValueError("this is add_task, or the reply must ask what they are putting off")
-        if self.intent != "other" and not self.title.strip():
+        if self.intent == "other" and (self.title or self.lookup or "?" not in self.reply):
+            raise ValueError("this is add_task, or answer must ask what they are putting off")
+        if self.intent != "other" and not self.title:
             raise ValueError("a chore needs a title")
         if self.intent == "draft_message":
-            if not self.draft or not self.draft.text_en.strip():
+            if not self.draft or not self.draft.text.strip():
                 raise ValueError("draft_message needs a draft")
-            if len(self.draft.text_en) > DRAFT_LIMITS[self.draft.kind]:
+            if len(self.draft.text) > DRAFT_LIMITS[self.draft.kind]:
                 raise ValueError("the draft is too long")
         return self
+
+    @property
+    def reply(self) -> str:
+        return (self.answer if self.intent == "other" else self.noted) or ""
 
     def is_in(self, script: str) -> bool:
         parts = [self.reply]
         if self.intent != "other":
-            parts += [self.title, *(step.text for step in self.steps)]
+            parts += [self.title, self.first_step, *self.steps]
         return all(is_in(script, part) for part in parts)
 
-    def need(self) -> str:
+    # The model makes up days and names, so their own words for them must be in what they said.
+    def due_phrase(self, text: str) -> str | None:
+        # In a letter, "2 days" is how long the leave is or the power is out, and not when it is due.
+        is_length = self.intent == "draft_message" and (self.due or "").startswith("in ")
+        if not self.day_said or is_length:
+            return None
+        return self.due if is_said(self.day_said, text) else text
+
+    def need(self, text: str) -> str:
         """What OpenRouter may know about the chore. Nothing about messages to family and friends."""
-        if self.intent == "draft_message" and self.draft.kind == "casual":
+        if not self.lookup or (self.intent == "draft_message" and self.draft.kind == "casual"):
             return ""
-        return sites.tidy(self.lookup or "")
+        named = self.name_said and is_said(self.name_said, text)
+        return sites.tidy(self.lookup, keep_names=bool(named))
 
 
 class State(TypedDict, total=False):
@@ -122,7 +179,10 @@ class State(TypedDict, total=False):
 async def understand(state: State) -> State:
     language, script = LANGUAGES[state["language"]]
     # Said again after the chore, or the plan often comes in the language the chore was spoken in.
-    remind = f"(Write title, steps and reply in {language}. Write text_en in English.)"
+    remind = (
+        f"(Write title, first_step, opening, steps, noted and answer in {language}."
+        " Write text_en and lookup in English.)"
+    )
     messages = [
         {"role": "system", "content": SYSTEM.format(language=language)},
         {"role": "user", "content": f"{state['text']}\n\n{remind}"},
@@ -130,7 +190,7 @@ async def understand(state: State) -> State:
     planned = None
     for _ in range(2):
         try:
-            answer = await sarvam.chat(messages, schema=Plan.model_json_schema())
+            answer = await sarvam.chat(messages, Plan.model_json_schema(), 1000)
         except sarvam.SarvamError as e:
             log.warning("planning failed: %s", e)
             continue
@@ -138,13 +198,16 @@ async def understand(state: State) -> State:
             planned = Plan.model_validate_json(answer)
             if planned.is_in(script):
                 break
-            problem = f"title, steps and reply must be in {language}"
+            problem = f"title, first_step, steps, noted and answer must be in {language}"
         except ValidationError as e:
             problem = e
         log.warning("bad plan: %s", problem)
         messages += [
             {"role": "assistant", "content": answer},
-            {"role": "user", "content": f"That JSON was wrong: {problem}\nSend the corrected JSON."},
+            {
+                "role": "user",
+                "content": f"That JSON was wrong: {problem}\nSend the corrected JSON.",
+            },
         ]
     return {"plan": planned}
 
@@ -156,17 +219,26 @@ async def plan(state: State) -> State:
         if state["source"] == "voice":
             return {"task_id": None}
         planned = None  # a photographed bill is always a chore
-    need = planned.need() if planned else ""
+    need = planned.need(state["text"]) if planned else ""
+    steps = [planned.first_step, *planned.steps] if planned else []
+    is_draft = planned and planned.intent == "draft_message"
+    if is_draft:
+        lines = DRAFT_STEPS[planned.draft.kind]
+        steps = await asyncio.gather(
+            *(sites.in_language(line, state["language"]) for line in lines)
+        )
     task = db.Task(
         owner=state["owner"],
         title=planned.title if planned else state["text"],
         title_lang=state["language"],
-        due_date=resolve_due(planned.due if planned else state["text"], today()),
+        due_date=resolve_due(
+            planned.due_phrase(state["text"]) if planned else state["text"], today()
+        ),
         category=planned.category if planned else "note",
         source=state["source"],
         steps=[
-            db.Step(order=i, text=step.text, action=step.action)
-            for i, step in enumerate(planned.steps if planned else [])
+            db.Step(order=i, text=text, action="draft" if is_draft and i == 0 else "none")
+            for i, text in enumerate(steps)
         ],
         lookup=db.Lookup(need=need) if need else None,
     )
@@ -185,8 +257,8 @@ async def act(state: State) -> State:
         task_id=state["task_id"],
         kind=planned.draft.kind,
         lang=state["language"],
-        text_en=planned.draft.text_en,
-        body=planned.draft.text_en,
+        text_en=planned.draft.text,
+        body=planned.draft.text,
     )
     try:
         draft.body = await write_draft(draft)

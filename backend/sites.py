@@ -9,7 +9,7 @@ import json
 import logging
 import os
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 from urllib.parse import quote_plus
 
@@ -20,7 +20,7 @@ from pydantic import BaseModel
 import sarvam
 
 log = logging.getLogger("uvicorn.error")
-http = httpx.AsyncClient(base_url="https://openrouter.ai/api/v1", timeout=30)
+http = httpx.AsyncClient(base_url="https://openrouter.ai/api/v1", timeout=10)
 
 type Site = dict[str, str]
 
@@ -33,7 +33,7 @@ with open(Path(__file__).with_name("sites.csv"), encoding="utf-8", newline="") a
 # The kinds in sites.csv that people have one of: when it is needed, how to ask which one, and the
 # site for someone whose own is not in the list.
 KINDS = {
-    "bank": ("account, card or loan at a bank", "Which bank do you use for this?", ""),
+    "bank": ("account, credit card or loan at a bank", "Which bank is it?", ""),
     "electricity": (
         "electricity bill, power cut, new meter",
         "Which company sends your electricity bill?",
@@ -42,7 +42,7 @@ KINDS = {
     "gas": ("gas cylinder, piped gas", "Which company is your gas from?", "Bharat Connect"),
     "water": (
         "water bill, no water, new water connection",
-        "Which city do you live in?",
+        "Which city is your home in?",
         "Bharat Connect",
     ),
     "phone": (
@@ -57,24 +57,36 @@ KINDS = {
         "Bharat Connect",
     ),
     "city": (
-        "property tax, garbage, drains, street lights, building permission",
-        "Which city do you live in?",
+        "property tax, house tax, garbage, drains, street lights, building permission",
+        "Which city is your home in?",
         "",
     ),
     "state": (
         "income, caste, residence or marriage certificate, land records",
-        "Which state do you live in?",
+        "Which state is your home in?",
         "",
     ),
 }
 GENERAL = [site["name"] for site in SITES.values() if not site["kind"]]
+# The longest first: "state bank of india" and not only "bank of india"
+NAMES = sorted(
+    {
+        re.escape(said)
+        for site in SITES.values()
+        if site["kind"]
+        for said in site["said"].split("|")
+    },
+    key=len,
+    reverse=True,
+)
 
 SYSTEM = f"""You help people in India get chores done online. Read the chore and fill in the JSON.
 
-sites: the websites from the list below where this chore can be done, the most useful first. One is often enough. Never pick more than 2. Send none if no site fits, and never pick one that only sounds a little alike.
-
-company: if the chore is done with the person's own bank, company, city or state, its kind, even if the chore names it. Otherwise leave it empty. The kinds:
+company: whose website the chore needs, even if the chore names it. One of:
+everyone: the same website for everyone, like for a passport, Aadhaar, PAN, PF balance or withdrawal, pension, income tax, driving licence, birth certificate, train, doctor, shopping, a lost phone or a worker who comes home
 {chr(10).join(f"{kind}: {use}" for kind, (use, _, _) in KINDS.items())}
+
+sites: the websites from the list below where this chore can be done, the most useful first. One is often enough. Never pick more than 2. Send none if no site fits, and never pick one that only sounds a little alike.
 
 nearby: if they have to visit a shop or an office, or call a worker home, its kind in 1 to 3 English words, like shoe repair shop. Otherwise leave it empty.
 
@@ -84,24 +96,57 @@ The websites:
 SCHEMA = {
     "type": "object",
     "properties": {
+        "company": {"type": "string", "enum": ["everyone", *KINDS]},
         "sites": {"type": "array", "items": {"type": "string", "enum": GENERAL}, "maxItems": 2},
-        "company": {"type": "string", "enum": ["", *KINDS]},
         "nearby": {"type": "string"},
     },
-    "required": ["sites", "company", "nearby"],
+    "required": ["company", "sites", "nearby"],
     "additionalProperties": False,
 }
 
 
 class Answer(BaseModel):
-    sites: list[str]
     company: str
+    sites: list[str]
     nearby: str
 
 
-def tidy(need: str) -> str:
-    """Leaves out every word with a digit, as it could be an account, a phone number or an amount."""
-    words = [word for word in need.lower().split() if not any(c.isdigit() for c in word)]
+# Words that do not tell one website from another
+COMMON = set(
+    "a an and any apply at book buy by change complain complaint for from get in new of on online"
+    " or order renew send the to update with your my".split()
+)
+
+
+def words(text: str) -> set[str]:
+    return {word.rstrip("s") for word in re.findall("[a-z]+", text.lower())} - COMMON
+
+
+USES = {name: words(f"{name} {SITES[name]['what']}") for name in GENERAL}
+USES |= {kind: words(f"{kind} {use}") for kind, (use, _, _) in KINDS.items()}
+SEEN = Counter(word for uses in USES.values() for word in uses)
+
+
+def guess(need: str) -> dict | None:
+    """What shares the rarest words with the chore, for when no free model answers."""
+
+    def fit(name: str) -> float:
+        shared = sum(1 / SEEN[word] for word in words(need) & USES[name])
+        return 2 * shared if name in KINDS else shared  # they are asked which one, so it is safer
+
+    best = max(USES, key=fit)
+    return {"company": best, "sites": [best], "nearby": ""} if fit(best) >= 0.5 else None
+
+
+def tidy(need: str, keep_names: bool = True) -> str:
+    """Leaves out every word with a digit, as it could be an account, a phone number or an amount.
+
+    Without names, the page asks which bank, company or city it is.
+    """
+    need = need.lower()
+    if not keep_names:
+        need = re.sub(rf"\b({'|'.join(NAMES)})\b", "", need)
+    words = [word for word in need.split() if not any(c.isdigit() for c in word)]
     return " ".join(words)[:80]
 
 
@@ -155,7 +200,14 @@ async def look_up(need: str) -> dict:
     """Asks OpenRouter once for each chore, even if the page asks twice at the same time."""
     messages = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": need}]
     async with searching[need]:
-        return await sarvam.cached("sites", json.dumps(messages).encode(), lambda: ask(messages))
+        try:
+            return await sarvam.cached(
+                "sites", json.dumps(messages).encode(), lambda: ask(messages)
+            )
+        except HTTPException:
+            if guessed := guess(need):
+                return guessed
+            raise
 
 
 async def ask(messages: list[dict]) -> dict:
@@ -165,24 +217,28 @@ async def ask(messages: list[dict]) -> dict:
     body = {
         "models": MODELS,
         "messages": messages,
-        "max_tokens": 1500,
+        "max_tokens": 300,
         "temperature": 0,
+        "reasoning": {"enabled": False},  # 2 seconds instead of 5 to 25, with the same answers
         "response_format": {
             "type": "json_schema",
             "json_schema": {"name": "answer", "strict": True, "schema": SCHEMA},
         },
         "provider": {"require_parameters": True},
     }
-    try:
-        response = await http.post(
-            "/chat/completions", headers={"Authorization": f"Bearer {key}"}, json=body
-        )
-        response.raise_for_status()
-        content = response.json()["choices"][0]["message"]["content"]
-        return Answer.model_validate_json(content).model_dump()
-    except (httpx.HTTPError, ValueError, LookupError) as e:
-        log.warning("no websites found: %r", e)
-        raise HTTPException(502, "Saathi could not look for websites. Try again later.") from e
+    for is_last in False, True:
+        try:
+            response = await http.post(
+                "/chat/completions", headers={"Authorization": f"Bearer {key}"}, json=body
+            )
+            response.raise_for_status()
+            content = response.json()["choices"][0]["message"]["content"]
+            return Answer.model_validate_json(content).model_dump()
+        except (httpx.HTTPError, ValueError, LookupError) as e:
+            log.warning("no websites found: %r", e)
+            if is_last:
+                message = "Saathi could not look for websites. Try again later."
+                raise HTTPException(502, message) from e
 
 
 async def in_language(text: str, language: str) -> str:

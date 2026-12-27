@@ -7,7 +7,7 @@ from conftest import log_in
 from tests.test_agent import CHAT, PLAN, answer, say
 
 PHOTO = {"photo": ("bill.png", b"png", "image/png")}
-DRAFT = {"kind": "casual", "text_en": "Happy birthday, uncle!"}
+DRAFT = {"kind": "casual", "text_en": ["Happy birthday, uncle!"]}
 
 
 @pytest.mark.parametrize(

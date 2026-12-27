@@ -8,8 +8,7 @@ def plan_with(kind):
     return {
         **PLAN,
         "intent": "draft_message",
-        "steps": [{"text": "Draft देखो", "action": "draft"}, {"text": "भेज दो", "action": "none"}],
-        "draft": {"kind": kind, "text_en": "Happy birthday, uncle!"},
+        "draft": {"kind": kind, "text_en": ["Happy birthday, uncle!"]},
     }
 
 
@@ -23,6 +22,10 @@ def test_casual_draft_uses_mayura_and_can_change_script(client, sarvam_api):
     sarvam_api["/translate"] = fake_translate
     task = say(client, "chacha ko birthday wish bhejna hai")["task"]
     assert task["draft"]["body"] == "mayura:v1 fully-native"
+    assert [(step["action"], step["text"]) for step in task["steps"]] == [
+        ("draft", "sarvam-translate:v1 None"),
+        ("none", "sarvam-translate:v1 None"),
+    ]
 
     ask = {"draft_id": task["draft"]["id"], "lang": "hi-IN", "script": "roman"}
     assert client.post("/draft", json=ask).json()["body"] == "mayura:v1 roman"
@@ -40,7 +43,7 @@ def test_formal_draft_uses_sarvam_translate(client, sarvam_api):
 
 
 def test_letter_that_comes_back_in_english_is_translated_in_pieces(client, sarvam_api):
-    letter = "Subject: Water\n\nPlease fix it."
+    letter = ["Subject: Water", "Please fix it."]
     plan = {**plan_with("formal"), "draft": {"kind": "formal", "text_en": letter}}
     sarvam_api[CHAT] = answer(plan)
 

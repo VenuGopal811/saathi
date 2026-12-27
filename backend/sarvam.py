@@ -7,6 +7,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -125,13 +126,14 @@ async def hear(sound: bytes, names: list[str]) -> str:
 
     The names are ones that may come up, to spell them right.
     """
+    names = [re.sub("[,;]", "", name)[:64] for name in names[:50]]  # Sarvam refuses a comma in one
     result = await _transcribe(
         sound,
         "talk.pcm",
         "application/octet-stream",
         seconds=len(sound) / 32_000,
         input_audio_codec="pcm_s16le",
-        **({"keyterms": json.dumps([name[:64] for name in names[:50]])} if names else {}),
+        **({"keyterms": json.dumps(names)} if names else {}),
     )
     return result["transcript"]
 

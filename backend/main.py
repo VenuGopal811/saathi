@@ -314,15 +314,15 @@ async def talk(
     if names:
         if heard:
             turn = await guide.pick(task, language, heard, lines)
-            if turn.over or turn.choice == "unclear":
-                return answer(turn.reply, turn.over)
+            if turn.later or turn.choice == "unclear":
+                return answer(turn.reply, turn.later)
             choice = turn.choice
         if choice is None:
             return answer(lookup.question)
         company = choice if choice in names else ""
         found = await sites.settle(lookup.need, language, company)
         task = save_sites(owner, task_id, None, found)
-        said = guide.EVENTS["start" if company else "not here"]
+        said = guide.EVENTS["found" if company else "not here"]
     elif event == "next" and not heard:
         task = finish_steps(owner, task_id, at_step(task) + 1)
 
@@ -335,9 +335,12 @@ async def talk(
         if question:
             save_sites(owner, task_id, question, found)
             return answer(question)
+    is_done = turn.now > len(task.steps)
+    if spoken and turn.later and is_done:  # "the rest tomorrow" does not finish anything
+        return answer(turn.reply, over=True)
     if turn.now != at:
         finish_steps(owner, task_id, turn.now)
-    return answer(turn.reply, spoken and turn.over or turn.now > len(task.steps))
+    return answer(turn.reply, is_done or spoken and turn.later)
 
 
 def at_step(task: db.TaskOut) -> int:
