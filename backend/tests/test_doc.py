@@ -1,3 +1,5 @@
+import json
+
 from test_agent import CHAT, PLAN, answer, say
 
 JOB = "/doc-ai/v1/job"
@@ -42,6 +44,9 @@ def test_photo_alone_makes_a_task(client, sarvam_api):
     task = client.post("/doc", files=PHOTO).json()["task"]
     assert (task["source"], task["due_date"]) == ("doc", "2027-01-05")
     assert task["doc"]["amount"] == 1240
+    # The planner got the bill in the user's language, or it would answer in English.
+    chat = next(request for request in sarvam_api.sent if request.url.path == CHAT)
+    assert json.loads(chat.content)["messages"][1]["content"] == "पढ़ लिया"
 
 
 def test_photo_without_a_bill_changes_nothing(client, sarvam_api):

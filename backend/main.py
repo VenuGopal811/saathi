@@ -167,7 +167,8 @@ async def doc(
     if not bill.model_dump(exclude_none=True):
         raise HTTPException(422, "No bill details found. Try a closer, brighter photo.")
     if not task_id:
-        text = f"Pay this: {bill.in_words()}"
+        # The planner writes in the language it reads, so hand it the bill in the user's own.
+        text = await say(f"Pay this: {bill.in_words()}", language_code)
         state = await agent.ainvoke(
             {"owner": owner, "text": text, "language": language_code, "source": "doc"}
         )
