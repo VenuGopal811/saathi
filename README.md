@@ -86,15 +86,17 @@ The server goes on Railway and the page on Vercel. Both have a free plan that is
 **The server**
 
 1. Push this repository to GitHub.
-2. On [railway.com/new](https://railway.com/new) sign in with GitHub, choose **Deploy from GitHub
-   repo** and pick the repository. The first try fails, because the steps below are still missing.
-3. Open the service, then **Settings**. Set **Root Directory** to `/backend`. For visitors in India
-   choose the Southeast Asia region.
-4. Still in **Settings**, under **Networking**, click **Generate Domain** and copy the address.
-5. Right click the project canvas and add a volume to the service, with the mount path `/data`.
-   Without it, tasks are lost at every update.
-6. In the **Variables** tab add `SARVAM_API_KEY` with your key.
-7. Deploy again. When `https://<the address>/usage` shows three numbers, the server is up.
+2. On [railway.com/new](https://railway.com/new) sign in with GitHub and click **Empty project**.
+   Then choose **GitHub Repository**, paste the repository's address and click **Deploy Repo**.
+   Railway now collects your changes and runs nothing until step 7.
+3. In **Settings** click **Add Root Directory** and type `/backend`. For visitors in India choose
+   the Southeast Asia region.
+4. Still in **Settings**, under **Networking**, click **Generate Domain**.
+5. Right click the service, click **Attach volume** and type the mount path `/data`. Without it,
+   tasks are lost at every update.
+6. In the **Variables** tab click **New Variable** and add `SARVAM_API_KEY` with your key.
+7. Click **Deploy**. The address appears in the **Deployments** tab. When
+   `https://<the address>/usage` shows three numbers, the server is up.
 
 If Railway says "Limited Trial", open [railway.com/verify](https://railway.com/verify). Until then it
 may block the calls to Sarvam.
@@ -102,8 +104,8 @@ may block the calls to Sarvam.
 **The page**
 
 1. On [vercel.com/new](https://vercel.com/new) click **Import** next to the repository.
-2. Next to **Root Directory** click **Edit** and choose `frontend`.
-3. Add the environment variable `VITE_API_URL` with the Railway address, such as
+2. Vercel finds two apps. Next to `frontend` click **Import single project**.
+3. Under **Environment Variables** add `VITE_API_URL` with the Railway address, such as
    `https://saathi-production.up.railway.app`.
 4. Click **Deploy**, open the address Vercel shows, and say a chore.
 
