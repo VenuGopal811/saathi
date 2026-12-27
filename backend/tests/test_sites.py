@@ -1,0 +1,121 @@
+import json
+
+import httpx
+import pytest
+from conftest import log_in
+from test_agent import CHAT, PLAN, answer, say
+from test_doc import PHOTO, fake_vision
+
+import sites
+
+ROUTER = "/api/v1/chat/completions"
+
+
+def finds(*names: str, company: str = "", nearby: str = "") -> dict:
+    found = {"sites": names, "company": company, "nearby": nearby}
+    return {"choices": [{"message": {"content": json.dumps(found)}}]}
+
+
+@pytest.fixture
+def add(client, sarvam_api):
+    """Adds a task that needs something looked up."""
+    sarvam_api["/translate"] = lambda request: {
+        "translated_text": f"हिंदी: {json.loads(request.content)['input']}"
+    }
+
+    def add(lookup: str | None, **plan) -> dict:
+        sarvam_api[CHAT] = answer({**PLAN, "lookup": lookup, **plan})
+        return say(client)["task"]
+
+    return add
+
+
+def look_up(client, task) -> dict:
+    response = client.post(f"/tasks/{task['id']}/sites")
+    assert response.status_code == 200, response.text
+    return response.json()["lookup"]
+
+
+def asked(sarvam_api) -> list[str]:
+    """What OpenRouter was told, once for each call."""
+    calls = [request for request in sarvam_api.sent if request.url.path == ROUTER]
+    return [json.loads(call.content)["messages"][1]["content"] for call in calls]
+
+
+def test_the_list_of_sites_is_sound():
+    for site in sites.SITES.values():
+        assert site["address"].startswith("https://"), site
+        # A site is picked by what it is for, a company by what people call it.
+        assert (site["what"] and not site["said"]) or (site["kind"] in sites.KINDS and site["said"])
+    assert all(instead in ("", *sites.GENERAL) for _, _, instead in sites.KINDS.values())
+
+
+def test_a_chore_gets_its_website(client, sarvam_api, add):
+    sarvam_api[ROUTER] = finds("Passport Seva", "Made Up Site", nearby="photo studio")
+    lookup = look_up(client, add("renew passport"))
+    assert lookup["question"] is None
+    passport, maps = lookup["sites"]
+    assert passport["address"] == sites.SITES["Passport Seva"]["address"]
+    assert passport["what"].startswith("हिंदी: ")
+    assert maps["address"].endswith("query=photo+studio+near+me")
+
+
+def test_openrouter_is_asked_once_and_told_no_numbers(client, sarvam_api, add):
+    sarvam_api[ROUTER] = finds("Passport Seva")
+    lookup = look_up(client, add("Renew passport Z1234567 of 9876543210"))
+    assert look_up(client, client.get("/tasks").json()[0]) == lookup
+    assert look_up(client, add("renew passport of")) == {**lookup, "task_id": 2}
+    assert asked(sarvam_api) == ["renew passport of"]
+
+
+def test_a_named_company_needs_no_question(client, sarvam_api, add):
+    sarvam_api[ROUTER] = finds(company="bank")
+    names = {
+        "open account in state bank of india": "State Bank of India (SBI)",
+        "bank of india kyc": "Bank of India",
+        "pay sbi card bill": "SBI Card",
+    }
+    for need, name in names.items():
+        lookup = look_up(client, add(need))
+        assert (lookup["question"], lookup["sites"][0]["name"]) == (None, name)
+
+
+def test_an_unnamed_company_is_asked_for(client, sarvam_api, add):
+    sarvam_api[ROUTER] = finds("Bharat Connect", company="electricity")
+    lookup = look_up(client, add("pay electricity bill"))
+    assert lookup["question"] == f"हिंदी: {sites.KINDS['electricity'][1]}"
+    assert "BESCOM (Bengaluru)" in [site["name"] for site in lookup["sites"]]
+
+
+def test_a_photographed_bill_names_the_company(client, sarvam_api, add):
+    sarvam_api[ROUTER] = finds(company="electricity")
+    task = add("pay electricity bill")
+    assert look_up(client, task)["question"]
+    fake_vision(sarvam_api, biller="BESCOM")
+    task = client.post("/doc", files=PHOTO, data={"task_id": task["id"]}).json()["task"]
+    lookup = look_up(client, task)
+    assert (lookup["question"], lookup["sites"][0]["name"]) == (None, "BESCOM (Bengaluru)")
+
+
+def test_a_message_to_family_is_never_looked_up(client, sarvam_api, add):
+    draft = {"kind": "casual", "text_en": "Happy birthday!"}
+    sarvam_api["/translate"] = {"translated_text": "जन्मदिन मुबारक!"}
+    task = add("birthday wish for Ravi", intent="draft_message", draft=draft)
+    assert task["lookup"] is None
+    assert client.post(f"/tasks/{task['id']}/sites").status_code == 404
+
+
+def test_a_failed_search_can_be_tried_again(client, sarvam_api, add):
+    task = add("renew passport")
+    for bad in httpx.Response(429), {"error": "busy"}, answer({"sites": "Passport Seva"}):
+        sarvam_api[ROUTER] = bad
+        assert client.post(f"/tasks/{task['id']}/sites").status_code == 502
+    sarvam_api[ROUTER] = finds("Passport Seva")
+    assert look_up(client, task)["sites"][0]["name"] == "Passport Seva"
+
+
+def test_another_users_task_is_not_looked_up(client, sarvam_api, add):
+    task = add("renew passport")
+    ravi = log_in("ravi@example.com")
+    assert client.post(f"/tasks/{task['id']}/sites", headers=ravi).status_code == 404
+    assert client.post(f"/tasks/{task['id']}/talk", headers=ravi).status_code == 404

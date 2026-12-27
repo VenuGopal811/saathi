@@ -8,12 +8,14 @@ import httpx
 from fastapi import Depends, FastAPI, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, Json
 from sqlmodel import Session, col, select
 
 import accounts
 import db
+import guide
 import sarvam
+import sites
 from agent import agent, say, write_draft
 from bill import read_bill
 from sarvam import SarvamError
@@ -144,10 +146,14 @@ def load_task(session: Session, owner: str, task_id: int) -> db.Task:
     return task
 
 
-def agent_reply(owner: str, reply: str, language: str, task_id: int | None) -> AgentReply:
+def read_task(owner: str, task_id: int) -> db.TaskOut:
     with Session(db.engine) as session:
-        task = db.TaskOut.model_validate(load_task(session, owner, task_id)) if task_id else None
-        return AgentReply(reply=reply, language_code=language, task=task)
+        return db.TaskOut.model_validate(load_task(session, owner, task_id))
+
+
+def agent_reply(owner: str, reply: str, language: str, task_id: int | None) -> AgentReply:
+    task = read_task(owner, task_id) if task_id else None
+    return AgentReply(reply=reply, language_code=language, task=task)
 
 
 @app.post("/agent")
@@ -169,7 +175,7 @@ async def doc(
     if photo.content_type not in ("image/jpeg", "image/png"):
         raise HTTPException(415, "Send a JPEG or PNG photo.")
     data = await read_upload(photo, MAX_PHOTO_BYTES, "photo")
-    if task_id:
+    if known := task_id:
         with Session(db.engine) as session:
             load_task(session, owner, task_id)  # fail before paying to read the photo
 
@@ -187,6 +193,8 @@ async def doc(
         task = load_task(session, owner, task_id)
         task.due_date = bill.due_date or task.due_date
         session.merge(db.DocFields(task_id=task_id, confidence=confidence, **bill.model_dump()))
+        if known and bill.biller:  # now it is clear whose website is needed
+            session.merge(db.Lookup(task_id=task_id, need=sites.tidy(f"pay {bill.biller} bill")))
         session.commit()
     reply = await say(f"I read your {bill.in_words()}. Please check it once.", language)
     return agent_reply(owner, reply, language, task_id)
@@ -226,6 +234,121 @@ def update_task(owner: Owner, task_id: int, body: TaskUpdate) -> db.TaskOut:
     with Session(db.engine) as session:
         task = load_task(session, owner, task_id)
         task.status = body.status
+        session.commit()
+        return db.TaskOut.model_validate(task)
+
+
+def save_sites(
+    owner: str, task_id: int, question: str | None, found: list[sites.Site]
+) -> db.TaskOut:
+    with Session(db.engine) as session:
+        task = load_task(session, owner, task_id)
+        task.lookup.question, task.lookup.sites = question, found
+        session.commit()
+        return db.TaskOut.model_validate(task)
+
+
+@app.post("/tasks/{task_id}/sites")
+async def find_sites(owner: Owner, language: Language, task_id: int) -> db.TaskOut:
+    """The page asks for these once a task is open, so the spoken reply never waits for them."""
+    task = read_task(owner, task_id)
+    if not task.lookup:
+        raise HTTPException(404, "This task needs no website.")
+    if task.lookup.sites is not None:
+        return task
+    return save_sites(owner, task_id, *await sites.find(task.lookup.need, language))
+
+
+class TalkReply(BaseModel):
+    heard: str
+    reply: str
+    language_code: str
+    over: bool
+    lines: list[guide.Line]  # to send with the next turn, as only the page keeps them
+    task: db.TaskOut
+
+
+@app.post("/tasks/{task_id}/talk")
+async def talk(
+    owner: Owner,
+    language: Language,
+    task_id: int,
+    sound: UploadFile | None = None,
+    event: Annotated[Literal["start", "next", "quiet"] | None, Form()] = None,
+    choice: Annotated[str | None, Form()] = None,
+    lines: Annotated[Json[list[guide.Line]], Form()] = [],
+) -> TalkReply:
+    """One turn of the live talk while someone does a task: something they said or tapped.
+
+    A choice answers Saathi's question. Any name that is not in the list means theirs is not there.
+    """
+    task = read_task(owner, task_id)
+    heard, said = "", guide.EVENTS[event or "start"]
+    if event == "start" and task.lookup and task.lookup.sites is None:
+        try:
+            task = await find_sites(owner, language, task_id)
+        except HTTPException:
+            said = guide.EVENTS["no site"]
+    lookup = task.lookup
+    names = [site["name"] for site in lookup.sites] if lookup and lookup.question else []
+
+    def answer(reply: str, over: bool = False) -> TalkReply:
+        turn = [guide.Line(role="user", content=said), guide.Line(role="assistant", content=reply)]
+        return TalkReply(
+            heard=heard,
+            reply=reply,
+            language_code=language,
+            over=over,
+            lines=[*lines, *turn][-8:] if reply else lines,
+            task=read_task(owner, task_id),
+        )
+
+    if sound:
+        data = await read_upload(sound, MAX_AUDIO_BYTES, "sound")
+        heard = said = guide.blank(await sarvam.hear(data, names)).strip()
+        if not heard:
+            return answer("")
+
+    if names:
+        if heard:
+            turn = await guide.pick(task, language, heard, lines)
+            if turn.over or turn.choice == "unclear":
+                return answer(turn.reply, turn.over)
+            choice = turn.choice
+        if choice is None:
+            return answer(lookup.question)
+        company = choice if choice in names else ""
+        found = await sites.settle(lookup.need, language, company)
+        task = save_sites(owner, task_id, None, found)
+        said = guide.EVENTS["start" if company else "not here"]
+    elif event == "next" and not heard:
+        task = finish_steps(owner, task_id, at_step(task) + 1)
+
+    at = at_step(task)
+    turn = await guide.lead(task, language, said, lines, at, moves=said == heard)
+    if turn.wrong_site and lookup:
+        question, found = await sites.find(lookup.need, language, again=True)
+        if question:
+            save_sites(owner, task_id, question, found)
+            return answer(question)
+    if turn.now != at:
+        finish_steps(owner, task_id, turn.now)
+    return answer(turn.reply, turn.over or turn.now > len(task.steps))
+
+
+def at_step(task: db.TaskOut) -> int:
+    """The number of the first step that is not done, or one past the last."""
+    return next((n for n, step in enumerate(task.steps, 1) if not step.done), len(task.steps) + 1)
+
+
+def finish_steps(owner: str, task_id: int, now: int) -> db.TaskOut:
+    """Ticks the steps before this one. The task is done once that is all of them."""
+    with Session(db.engine) as session:
+        task = load_task(session, owner, task_id)
+        for number, step in enumerate(task.steps, 1):
+            step.done = number < now
+        if now > len(task.steps):
+            task.status = "done"
         session.commit()
         return db.TaskOut.model_validate(task)
 

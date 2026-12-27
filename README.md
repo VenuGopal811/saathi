@@ -12,6 +12,10 @@ Demo video: coming on Dec 29.
 - **Say a chore.** Hold the mic and say "kal bijli ka bill bharna hai". Saathi notes the task with
   a real date and answers out loud in the language you picked.
 - **Start small.** Every task comes with 2 to 4 tiny steps, and the first takes under 2 minutes.
+- **Be led to the right place.** Tap Start now. If Saathi needs to know your bank, your power company
+  or your city, it asks. Then it opens the official website and talks you through the steps, one at a
+  time. The mic stays on until you are done, so just say "ho gaya", or ask what you do not
+  understand.
 - **Photograph a bill.** Saathi reads the biller, the amount, the last date and the account number,
   and marks what you should check.
 - **Get the words written.** Ask for a birthday wish or a complaint to the housing society. Saathi
@@ -29,12 +33,13 @@ Marathi, Odia, Punjabi, Tamil or Telugu. You can change it at the top of the pag
 |---|---|
 | Hear the user | Saaras v4, code-mixed mode |
 | Understand and plan | Sarvam 105B, JSON output |
+| Talk live while you do a task | Sarvam 105B Conversations, JSON output |
 | Read a bill | Sarvam Vision |
 | Write casual messages | Mayura |
 | Write formal letters | Sarvam Translate |
 | Speak every reply | Bulbul v4 Flash, streamed |
 
-No other AI model is used.
+One small thing is not Sarvam's: a free model on OpenRouter picks which websites a chore needs.
 
 ## How it works
 
@@ -43,18 +48,33 @@ then runs a LangGraph agent: understand, plan, act, reply. One Sarvam 105B call 
 and Pydantic checks it. A bad plan is asked for once more, and after that the chore is kept as a
 plain note. Dates are worked out in code, in Indian time, never by the model.
 
+**Websites.** The planner sums up what has to be looked up in a few English words, like "renew
+passport". Those words, without any number, are all that OpenRouter gets. Its model picks from
+[sites.csv](backend/sites.csv), a list of 238 official websites that were opened and checked by hand,
+so it cannot make up an address. If your bank or company is not in the list, Saathi says so and does
+not guess. To add one, add a line to the file.
+
+**The live talk.** While a task is on, the page listens for speech itself and sends only what is said,
+never silence. It is deaf while Saathi thinks or speaks, so Saathi does not answer its own voice.
+Nothing said there is stored, and numbers of three or more digits are hidden before the language model
+sees them, in case someone says an OTP aloud. In Chrome on a computer, a small Saathi window stays on
+top of the website. On Android the voice goes on behind the website, as long as Chrome is in front.
+iPhones cut the mic on another tab, so there the talk goes on when you come back.
+
 People log in with an email and a password, or with Google, and see only their own tasks. Passwords
 are stored as salted scrypt hashes, and ten wrong tries lock an account for 15 minutes. Saathi sends no
 email yet, so it does not check that an address is yours and cannot reset a password.
 
-Recordings and photos are not kept. Their text is, so the same file is never paid for twice.
+Recordings and photos are not kept. The text of a chore you say or photograph is, so the same file is
+never paid for twice.
 
 ## Run it
 
-You need Python 3.12, Node 22 and a Sarvam API key.
+You need Python 3.12, Node 22, a Sarvam API key and, for the websites, a free
+[OpenRouter key](https://openrouter.ai/settings/keys).
 
 ```bash
-cp .env.example .env          # then put your key in .env
+cp .env.example .env          # then put your keys in .env
 
 cd backend
 python3.12 -m venv .venv
@@ -91,7 +111,7 @@ HTTPS, so opening the page from a phone over plain HTTP will not record.
 cd backend && python -m pytest
 ```
 
-Tests never call Sarvam and need no key.
+Tests never call Sarvam or OpenRouter and need no key.
 
 ## Put it online
 
@@ -108,7 +128,8 @@ The server goes on Railway and the page on Vercel. Both have a free plan that is
 4. Still in **Settings**, under **Networking**, click **Generate Domain**.
 5. Right click the service, click **Attach volume** and type the mount path `/data`. Without it,
    tasks are lost at every update.
-6. In the **Variables** tab click **New Variable** and add `SARVAM_API_KEY` with your key.
+6. In the **Variables** tab click **New Variable** and add `SARVAM_API_KEY` and `OPENROUTER_API_KEY`
+   with your keys.
 7. Click **Deploy**. The address appears in the **Deployments** tab. When
    `https://<the address>/usage` shows three numbers, the server is up.
 

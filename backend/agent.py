@@ -12,6 +12,7 @@ from sqlmodel import Session
 
 import db
 import sarvam
+import sites
 from dates import resolve_due, today
 
 log = logging.getLogger("uvicorn.error")
@@ -37,9 +38,10 @@ Write title, steps and reply in {language}, in its own script, in simple everyda
 intent: draft_message if they want to write or send something to someone, like a wish, a message, a complaint or a letter. add_task for any other chore. other if it is not a chore.
 title: the chore in a few words. Add no detail they did not give.
 due: when it is due, as one of: today, tomorrow, day after tomorrow, an English weekday name, "in N days", "5th", "5 January", end of month. Translate the day to English. null if they did not say. Never work out a date yourself. In Hindi, kal is tomorrow and parso is day after tomorrow.
-steps: 2 to 4 tiny steps the user does themselves, in order. The first must be so small it takes under 2 minutes at home, like opening an app, finding a paper or reading the draft. The draft is already written, so never ask them to write it.
-action: draft for the step where the user checks and sends the draft, camera for a step where they photograph a bill or form, otherwise none.
+steps: 2 to 4 tiny steps the user does themselves, in order. The first must be so small it takes under 2 minutes at home, like finding the last bill or reading the draft. Saathi opens the right website for them when they start, so finding or opening one is never a step. The draft is already written, so never ask them to write it.
+action: draft for the step where the user checks and sends the draft, otherwise none.
 draft: only for draft_message, otherwise null. kind is casual for family and friends, formal for offices, societies and officials. text_en is the whole message in simple English, as the user would say it: 1 to 3 sentences if casual, a complete short letter with a subject line if formal. Use only what they told you. Where a needed fact is missing, put a placeholder like [your name].
+lookup: a short English search for the website, office, shop or worker this chore needs, like "renew driving licence", "pay BESCOM electricity bill" or "repair ceiling fan". Keep the names of companies, offices and cities. Never put in a person's name, an amount, a number or a date. null if nothing has to be looked up, like for a message to family.
 reply: one short sentence saying you have noted the chore, or that the draft is ready to check. For other, answer warmly and ask what they have been putting off. You only take notes. You cannot send, pay, book or do the chore, so never say it is done or will be done."""
 
 
@@ -54,9 +56,13 @@ DUE = (
 )
 
 
+def is_in(script: str, text: str) -> bool:
+    return any(unicodedata.name(c, "").startswith(script) for c in text)
+
+
 class PlannedStep(BaseModel):
     text: str
-    action: Literal["draft", "camera", "none"]
+    action: Literal["draft", "none"]
 
 
 class PlannedDraft(BaseModel):
@@ -71,6 +77,7 @@ class Plan(BaseModel):
     category: Literal["bill", "message", "document", "errand", "health", "other"]
     steps: list[PlannedStep] = Field(min_length=2, max_length=4)  # ignored for other
     draft: PlannedDraft | None
+    lookup: str | None
     reply: str
 
     @model_validator(mode="after")
@@ -90,7 +97,13 @@ class Plan(BaseModel):
         parts = [self.reply]
         if self.intent != "other":
             parts += [self.title, *(step.text for step in self.steps)]
-        return all(any(unicodedata.name(c, "").startswith(script) for c in p) for p in parts)
+        return all(is_in(script, part) for part in parts)
+
+    def need(self) -> str:
+        """What OpenRouter may know about the chore. Nothing about messages to family and friends."""
+        if self.intent == "draft_message" and self.draft.kind == "casual":
+            return ""
+        return sites.tidy(self.lookup or "")
 
 
 class State(TypedDict, total=False):
@@ -140,6 +153,7 @@ async def plan(state: State) -> State:
         if state["source"] == "voice":
             return {"task_id": None}
         planned = None  # a photographed bill is always a chore
+    need = planned.need() if planned else ""
     task = db.Task(
         owner=state["owner"],
         title=planned.title if planned else state["text"],
@@ -151,6 +165,7 @@ async def plan(state: State) -> State:
             db.Step(order=i, text=step.text, action=step.action)
             for i, step in enumerate(planned.steps if planned else [])
         ],
+        lookup=db.Lookup(need=need) if need else None,
     )
     with Session(db.engine) as session:
         session.add(task)

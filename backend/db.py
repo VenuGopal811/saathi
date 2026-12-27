@@ -61,6 +61,9 @@ class Task(TaskFields, table=True):
     draft: "Draft" = Relationship(
         cascade_delete=True, sa_relationship_kwargs={"uselist": False}
     )
+    lookup: "Lookup" = Relationship(
+        cascade_delete=True, sa_relationship_kwargs={"uselist": False}
+    )
 
 
 class Step(SQLModel, table=True):
@@ -91,11 +94,22 @@ class Draft(SQLModel, table=True):
     body: str
 
 
+class Lookup(SQLModel, table=True):
+    """The websites a task needs."""
+
+    task_id: int = Field(foreign_key="task.id", primary_key=True)
+    need: str  # a few English words, all that OpenRouter is told
+    question: str | None = None  # "Which bank is it?" until that is known
+    # None until looked up. While there is a question, the ones to choose from.
+    sites: list[dict[str, str]] | None = Field(default=None, sa_type=JSON)
+
+
 class TaskOut(TaskFields):
     id: int
     steps: list[Step]
     doc: DocFields | None
     draft: Draft | None
+    lookup: Lookup | None
 
 
 def create_tables() -> None:

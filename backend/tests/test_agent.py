@@ -12,10 +12,11 @@ PLAN = {
     "due": "tomorrow",
     "category": "bill",
     "steps": [
-        {"text": "Bill की photo लो", "action": "camera"},
+        {"text": "पिछला bill ढूँढो", "action": "none"},
         {"text": "Amount देखो", "action": "none"},
     ],
     "draft": None,
+    "lookup": "Pay electricity bill 4401-22-7",
     "reply": "ठीक है, लिख लिया।",
 }
 
@@ -40,7 +41,7 @@ def test_chore_becomes_a_task_with_steps(client, sarvam_api):
     assert result["reply"] == PLAN["reply"]
     assert (task["title"], task["category"]) == (PLAN["title"], "bill")
     assert task["due_date"] == str(today() + timedelta(days=1))
-    assert [s["action"] for s in task["steps"]] == ["camera", "none"]
+    assert [s["text"] for s in task["steps"]] == ["पिछला bill ढूँढो", "Amount देखो"]
     assert client.get("/tasks").json() == [task]
 
 

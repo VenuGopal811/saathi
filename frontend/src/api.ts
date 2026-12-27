@@ -1,7 +1,7 @@
 export type Step = {
   id: number
   text: string
-  action: 'draft' | 'camera' | 'none'
+  action: 'draft' | 'none'
   done: boolean
 }
 
@@ -21,6 +21,11 @@ export type Draft = {
   body: string
 }
 
+export type Site = { name: string; address: string; phone: string; what: string }
+
+/** The websites for a task, or while there is a question, the ones to choose from. */
+export type Lookup = { question: string | null; sites: Site[] | null }
+
 export type Task = {
   id: number
   title: string
@@ -31,6 +36,7 @@ export type Task = {
   steps: Step[]
   doc: Doc | null
   draft: Draft | null
+  lookup: Lookup | null
 }
 
 export type AgentReply = { reply: string; language_code: string; task: Task | null }

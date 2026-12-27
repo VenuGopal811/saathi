@@ -1,6 +1,6 @@
 const MP3 = 'audio/mpeg'
 
-const once = (target: EventTarget, event: string) =>
+export const once = (target: EventTarget, event: string) =>
   new Promise((resolve) => target.addEventListener(event, resolve, { once: true }))
 
 /**

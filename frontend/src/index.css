@@ -364,7 +364,7 @@ nav a:hover {
     animation: dance 24s linear infinite paused;
   }
 
-  :is([data-status='listening'], [data-status='speaking']) .dance {
+  :is([data-status='listening'], [data-status='hearing'], [data-status='speaking']) .dance {
     animation-play-state: running;
   }
 
@@ -414,7 +414,7 @@ nav a:hover {
   justify-content: center;
 }
 
-.actions button,
+.actions :is(button, a),
 .listen,
 .start {
   min-height: 2.75rem;
@@ -425,6 +425,12 @@ nav a:hover {
   color: var(--navy);
   font-weight: 600;
   white-space: nowrap;
+}
+
+.actions a {
+  display: grid;
+  align-items: center;
+  text-decoration: none;
 }
 
 .wall :is(.talk button, .listen) {
@@ -442,7 +448,7 @@ nav a:hover {
   fill: currentColor;
 }
 
-.actions button:hover:enabled,
+.actions :is(button:hover:enabled, a:hover),
 .listen:hover {
   background: rgb(28 55 97 / 0.08);
 }
@@ -605,6 +611,33 @@ nav a:hover {
   accent-color: var(--navy);
 }
 
+.sites h3 {
+  font-size: 1.125rem;
+}
+
+.sites ul {
+  padding: 0;
+}
+
+.sites strong {
+  margin-right: 0.375rem;
+  font-size: 1.125rem;
+}
+
+.sites p {
+  flex: 1 1 14rem;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+
+.sites :is(strong, span) {
+  color: var(--ink);
+}
+
+.sites li + li {
+  margin-top: 0.75rem;
+}
+
 .task dl {
   padding: 0.75rem 1rem;
   background: var(--page);
@@ -650,6 +683,114 @@ mark {
   margin-bottom: 1rem;
   font-size: 1.125rem;
   white-space: pre-wrap;
+}
+
+/* The live talk: a painted bar on the page that also fills the small window, and the question
+   that fills the new tab */
+
+.guide,
+.ask {
+  display: grid;
+  gap: 0.75rem 1rem;
+  align-content: start;
+  background: var(--geru);
+  color: var(--paste);
+}
+
+.guide :focus-visible,
+.ask :focus-visible {
+  outline-color: var(--paste);
+}
+
+.guide {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  grid-template-columns: auto 1fr;
+  max-height: 85dvh;
+  padding: 0.875rem var(--edge);
+  border-top: 3px solid var(--paste); /* or it runs into the wall above it */
+  overflow: auto;
+}
+
+body > .guide {
+  min-height: 100dvh;
+  max-height: none;
+  border: 0;
+}
+
+.guide > :not(.dance, .dance + div) {
+  grid-column: 1 / -1;
+}
+
+.guide .dance {
+  width: 4.5rem;
+  margin: 0.25rem;
+}
+
+.state {
+  font-weight: 600;
+}
+
+.heard {
+  overflow-wrap: anywhere;
+}
+
+.words {
+  max-width: 44ch;
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.now {
+  padding-top: 0.625rem;
+  border-top: 1px solid;
+}
+
+.guide .actions :is(button, a) {
+  color: var(--paste);
+}
+
+.guide .actions :is(button:hover:enabled, a:hover) {
+  background: rgb(253 249 244 / 0.14);
+}
+
+.guide .actions .start,
+.guide .actions .start:hover:enabled {
+  border-color: var(--paste);
+  background: var(--paste);
+  color: var(--geru);
+}
+
+.guide .languages {
+  max-height: 40dvh;
+  margin: 0;
+  overflow: auto;
+}
+
+.ask {
+  min-height: 100dvh;
+  padding: 2rem var(--edge);
+}
+
+.ask .state {
+  font-size: 1.25rem;
+}
+
+.ask .languages {
+  align-self: start;
+  margin: 1rem 0 0;
+}
+
+:is(.guide, .ask) .languages {
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+}
+
+:is(.guide, .ask) .languages button {
+  padding: 0.375rem 0.75rem;
+  font-size: 1.125rem;
+  line-height: 1.3;
 }
 
 /* Stays in sight at the bottom of the screen, wherever the tapped button was. */

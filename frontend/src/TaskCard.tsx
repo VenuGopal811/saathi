@@ -24,6 +24,8 @@ type Props = {
   open: boolean
   busy: boolean
   onChange: () => Promise<void>
+  /** Leads through the task in a live talk, on the website it needs. */
+  onStart: (task: Task) => void
   onPhoto: (photo: File, task: Task) => void
   isSaying: (text: string) => boolean
   /** Says the text, or stops if it is being said. */
@@ -32,11 +34,11 @@ type Props = {
 }
 
 export default function TaskCard(props: Props) {
-  const { task, open, busy, onChange, onPhoto, isSaying, onSpeak, attempt } = props
+  const { task, open, busy, onChange, onStart, onPhoto, isSaying, onSpeak, attempt } = props
   const camera = useRef<HTMLInputElement>(null)
   const draftBox = useRef<HTMLDivElement>(null)
   const [copied, setCopied] = useState(false)
-  const { doc, draft } = task
+  const { doc, draft, lookup } = task
   const next = task.steps.find((step) => !step.done)
 
   const save = (method: string, url: string, body?: object) =>
@@ -46,13 +48,22 @@ export default function TaskCard(props: Props) {
     })
 
   function start(step: Step) {
-    if (step.action === 'camera') camera.current!.click()
-    else if (step.action === 'draft' && draft) draftBox.current!.focus()
-    else onSpeak(step.text, task.title_lang)
+    if (step.action === 'draft' && draft) draftBox.current!.focus()
+    else onStart(task)
+  }
+
+  /** If this fails, starting the task looks again, and says so. */
+  function findSites() {
+    if (lookup && !lookup.sites) call('POST', `/tasks/${task.id}/sites`).then(onChange, () => {})
   }
 
   return (
-    <details className="task" open={open} data-done={task.status === 'done'}>
+    <details
+      className="task"
+      open={open}
+      data-done={task.status === 'done'}
+      onToggle={(event) => event.currentTarget.open && findSites()}
+    >
       <summary>
         <Scene of={task.category} />
         <span lang={task.title_lang}>{task.title}</span>
@@ -92,6 +103,35 @@ export default function TaskCard(props: Props) {
           if (photo) onPhoto(photo, task)
         }}
       />
+
+      {lookup?.sites && !lookup.question && lookup.sites.length > 0 && (
+        <section className="sites">
+          <h3>Where to do this</h3>
+          <ul>
+            {lookup.sites.map((site) => (
+              <li key={site.name}>
+                <p>
+                  <strong>{site.name}</strong> {new URL(site.address).host.replace('www.', '')}
+                  {site.what && (
+                    <>
+                      <br />
+                      <span lang={task.title_lang}>{site.what}</span>
+                    </>
+                  )}
+                </p>
+                <div className="actions">
+                  <a href={site.address} target="_blank" rel="noreferrer">
+                    Open
+                  </a>
+                  {site.phone && (
+                    <a href={`tel:${site.phone.replace(' ', '')}`}>Call {site.phone}</a>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {doc && (
         <dl>
@@ -168,6 +208,11 @@ export default function TaskCard(props: Props) {
       )}
 
       <div className="actions">
+        {task.category === 'bill' && (
+          <button disabled={busy} onClick={() => camera.current!.click()}>
+            Photograph the bill
+          </button>
+        )}
         <button
           onClick={() =>
             save('PATCH', `/tasks/${task.id}`, {

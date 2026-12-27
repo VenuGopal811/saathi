@@ -6,12 +6,13 @@ from sqlmodel import Session, create_engine
 import accounts
 import db
 import sarvam
+import sites
 from main import app
 
 
 @pytest.fixture
 def sarvam_api(monkeypatch, tmp_path):
-    """A fake Sarvam. Map a path to a response body or a function, then read .sent."""
+    """A fake Sarvam and OpenRouter. Map a path to an answer or a function, then read .sent."""
 
     class Fake(dict):
         sent: list[httpx.Request]
@@ -26,15 +27,13 @@ def sarvam_api(monkeypatch, tmp_path):
         answer = answer(request) if callable(answer) else answer
         return answer if isinstance(answer, httpx.Response) else httpx.Response(200, json=answer)
 
-    monkeypatch.setenv("SARVAM_API_KEY", "test-key")
     monkeypatch.setattr(db, "engine", create_engine(f"sqlite:///{tmp_path / 'test.db'}"))
-    monkeypatch.setattr(
-        sarvam,
-        "http",
-        httpx.AsyncClient(
-            base_url="https://api.sarvam.ai", transport=httpx.MockTransport(handle)
-        ),
-    )
+    for module, key in (sarvam, "SARVAM_API_KEY"), (sites, "OPENROUTER_API_KEY"):
+        monkeypatch.setenv(key, "test-key")
+        fake_http = httpx.AsyncClient(
+            base_url=module.http.base_url, transport=httpx.MockTransport(handle)
+        )
+        monkeypatch.setattr(module, "http", fake_http)
     return fake
 
 

@@ -1,6 +1,8 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { call, type AgentReply, type Attempt, type Task } from './api'
+import Guide from './Guide'
 import Listen from './Listen'
+import { startTalk, type Talk } from './talk'
 import TaskCard from './TaskCard'
 import { playSpeech } from './voice'
 import { Dance, Scene, Village } from './Warli'
@@ -21,7 +23,7 @@ const LABELS: Record<Status, string> = {
 const HOW: [string, string][] = [
   ['speak', 'Say one chore in your own language.'],
   ['document', 'Saathi writes the small steps, the message or the bill details.'],
-  ['finish', 'You do the last step. Saathi never sends or pays for you.'],
+  ['finish', 'Start it. Saathi opens the website and talks you through. You send and pay.'],
 ]
 
 type Props = { attempt: Attempt; setMessage: (message: string) => void }
@@ -34,8 +36,9 @@ export default function Home(props: Props) {
   const [reply, setReply] = useState<AgentReply | null>(null)
   const [tasks, setTasks] = useState<Task[]>([])
   const [saying, setSaying] = useState('') // what the voice is saying, or said last
+  const [talk, setTalk] = useState<Talk>() // while Saathi leads through a task
 
-  const busy = status !== 'idle' && status !== 'speaking'
+  const busy = talk !== undefined || (status !== 'idle' && status !== 'speaking')
   const held = useRef(false)
   const recorder = useRef<MediaRecorder | null>(null)
   const player = useRef<HTMLAudioElement>(null)
@@ -181,6 +184,18 @@ export default function Home(props: Props) {
     }
   }
 
+  async function guide(task: Task) {
+    hush()
+    setMessage('')
+    setStatus('opening')
+    await startTalk(task, (now, message = '') => {
+      setTalk(now)
+      setMessage(message)
+      if (now) setTasks((all) => all.map((old) => (old.id === task.id ? now.task : old)))
+    })
+    setStatus('idle')
+  }
+
   const isSaying = (text: string) => status === 'speaking' && saying === text
 
   function listen(text: string, speechLanguage: string) {
@@ -292,6 +307,7 @@ export default function Home(props: Props) {
               open={task.id === reply?.task?.id}
               onChange={refresh}
               busy={busy}
+              onStart={guide}
               onPhoto={sendPhoto}
               isSaying={isSaying}
               onSpeak={listen}
@@ -300,6 +316,8 @@ export default function Home(props: Props) {
           ))}
         </section>
       </main>
+
+      {talk && <Guide {...talk} />}
 
       <audio
         ref={player}

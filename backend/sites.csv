@@ -1,0 +1,239 @@
+kind,name,said,address,phone,what
+,Passport Seva,,https://www.passportindia.gov.in,1800-258-1800,New passport or renewal
+,myAadhaar,,https://myaadhaar.uidai.gov.in,,"Aadhaar card, change address or mobile number"
+,PAN card (Protean),,https://onlineservices.proteantech.in/paam/endUserRegisterContact.html,,"New PAN card, correct or reprint it"
+,Income Tax,,https://www.incometax.gov.in,1800-103-0025,"Income tax return, refund, link PAN with Aadhaar"
+,Voter Services,,https://voters.eci.gov.in,1950,"Voter card, new voter, change of address"
+,DigiLocker,,https://www.digilocker.gov.in,,"Digital copies of licence, vehicle papers, mark sheets"
+,Sarathi,,https://sarathi.parivahan.gov.in,,"Driving licence, learner licence, renewal"
+,Parivahan,,https://parivahan.gov.in,,"Vehicle registration, change of owner, vehicle tax"
+,e-Challan,,https://echallan.parivahan.gov.in,,Pay a traffic fine
+,FASTag (IHMCL),,https://ihmcl.co.in,1033,FASTag for highway tolls
+,EPFO,,https://www.epfo.gov.in,,"Provident fund: balance, withdrawal, pension"
+,Jeevan Pramaan,,https://jeevanpramaan.gov.in,,Life certificate for pensioners
+,Ration card (NFSA),,https://nfsa.gov.in,,"Ration card, ration shops"
+,Birth and death certificates (CRS),,https://dc.crsorgi.gov.in,,"Birth certificate, death certificate"
+,CPGRAMS,,https://pgportal.gov.in,,Complaint about a government office
+,RTI Online,,https://rtionline.gov.in,,Right to information request
+,National Consumer Helpline,,https://consumerhelpline.gov.in,1915,"Complaint about a shop, a company or an online order"
+,e-Jagriti,,https://e-jagriti.gov.in,,Consumer court case
+,Cyber Crime Portal,,https://cybercrime.gov.in,1930,"Report online fraud, UPI fraud or harassment"
+,Digital Police,,https://digitalpolice.gov.in,,"Police complaint, tenant verification"
+,Sanchar Saathi,,https://www.sancharsaathi.gov.in,,"Block a lost or stolen phone, report fraud calls"
+,RBI complaints,,https://cms.rbi.org.in,14448,"Complaint about a bank, a loan app or a wallet"
+,Bima Bharosa,,https://bimabharosa.irdai.gov.in,,Complaint about an insurance company
+,Free legal aid (NALSA),,https://nalsa.gov.in,,Free lawyer and legal advice
+,eCourts,,https://services.ecourts.gov.in,,"Court case status, next hearing"
+,PM-KISAN,,https://pmkisan.gov.in,,Money support for farmers
+,myScheme,,https://www.myscheme.gov.in,,"Find government schemes, pensions, scholarships"
+,National Scholarship Portal,,https://scholarships.gov.in,,Scholarships for students
+,Udyam,,https://udyamregistration.gov.in,,Register a small business
+,GST,,https://www.gst.gov.in,,"GST registration, returns"
+,e-Shram,,https://eshram.gov.in,,Card for workers without a fixed employer
+,National Career Service,,https://www.ncs.gov.in,1514,"Government job portal, career advice"
+,Skill India,,https://www.skillindiadigital.gov.in,,Free skill courses with certificates
+,SWAYAM,,https://swayam.gov.in,,Free online college courses
+,IGNOU,,https://www.ignou.ac.in,,"Distance degree, admission, exam form"
+,CBSE,,https://www.cbse.gov.in,,"Class 10 and 12 results, duplicate mark sheet"
+,NTA,,https://nta.ac.in,,"JEE, NEET, CUET and UGC NET forms"
+,UPSC,,https://upsconline.nic.in,,Civil services and other UPSC forms
+,SSC,,https://ssc.gov.in,,Staff Selection Commission forms
+,Railway recruitment,,https://www.rrbapply.gov.in,,Railway job forms
+,IBPS,,https://www.ibps.in,,Bank job exam forms
+,Ayushman card,,https://beneficiary.nha.gov.in,,Free hospital treatment card
+,ABHA,,https://abha.abdm.gov.in,,Digital health ID
+,Hospital appointments (ORS),,https://ors.gov.in,,Doctor appointment at a government hospital like AIIMS
+,eSanjeevani,,https://esanjeevani.mohfw.gov.in,,Free online doctor
+,Tele MANAS,,https://telemanas.mohfw.gov.in,,"Free help for stress, sadness and sleep"
+,U-WIN,,https://uwin.mohfw.gov.in,,Vaccination for children and pregnancy
+,e-RaktKosh,,https://eraktkosh.mohfw.gov.in,,"Blood bank, donate blood"
+,Jan Aushadhi,,https://janaushadhi.gov.in,1800-180-8080,Low price medicine shops
+,Practo,,https://www.practo.com,,"Book a doctor, a dentist or a video consultation"
+,Apollo 24|7,,https://www.apollo247.com,,"Order medicines, book lab tests"
+,PharmEasy,,https://pharmeasy.in,,"Order medicines, book lab tests"
+,Bharat Connect,,https://www.bharat-connect.com,,"Pay any bill through your bank or UPI app: rent, school fees, loan, recharge"
+,BHIM,,https://www.bhimupi.org.in,,Send money by UPI
+,CIBIL,,https://www.cibil.com,,"Credit score, credit report"
+,PolicyBazaar,,https://www.policybazaar.com,,"Compare and buy new health, car, bike or life insurance"
+,India Post,,https://www.indiapost.gov.in,1800-266-6868,"Speed post, track a parcel, savings schemes"
+,DTDC,,https://www.dtdc.com/in/,,Send or track a courier
+,Blue Dart,,https://www.bluedart.com,,Send or track a courier
+,Delhivery,,https://www.delhivery.com,,"Send a parcel, track an online order"
+,Porter,,https://porter.in,,"Hire a small truck, send goods in the city"
+,IRCTC,,https://www.irctc.co.in,,"Book or cancel train tickets, tatkal"
+,Rail Madad,,https://railmadad.indianrailways.gov.in,139,Complaint about a train or a station
+,Train running status,,https://enquiry.indianrail.gov.in,,Where a train is now
+,redBus,,https://www.redbus.in,,Bus tickets in all of India
+,KSRTC,,https://www.ksrtc.in,,Karnataka state buses
+,MSRTC,,https://msrtc.maharashtra.gov.in,,Maharashtra state buses
+,TNSTC,,https://www.tnstc.in,,Tamil Nadu state buses
+,APSRTC,,https://www.apsrtconline.in,,Andhra Pradesh state buses
+,TGSRTC,,https://www.tgsrtcbus.in,,Telangana state buses
+,MakeMyTrip,,https://www.makemytrip.com,,"Flights, hotels and holidays"
+,IndiGo,,https://www.goindigo.in,,"IndiGo flights, web check-in"
+,Air India,,https://www.airindia.com,,"Air India flights, web check-in"
+,VFS Global,,https://www.vfsglobal.com,,Visa appointments
+,Uber,,https://www.uber.com/in/en/,,"Taxi, auto"
+,Ola,,https://www.olacabs.com,,"Taxi, auto"
+,Rapido,,https://www.rapido.bike,,"Bike taxi, auto"
+,Delhi Metro,,https://www.delhimetrorail.com,,"Delhi metro routes, tickets, smart card"
+,Namma Metro,,https://english.bmrc.co.in,,"Bengaluru metro routes, tickets, smart card"
+,Flipkart,,https://www.flipkart.com,,"Buy phones, clothes and things for the home, return an order"
+,Myntra,,https://www.myntra.com,,"Buy clothes and shoes, return an order"
+,Croma,,https://www.croma.com,,"Buy a fridge, TV, laptop or phone"
+,Lenskart,,https://www.lenskart.com,,"Eye test, glasses, contact lenses"
+,BigBasket,,https://www.bigbasket.com,,Order groceries
+,Blinkit,,https://blinkit.com,,Groceries in minutes
+,Swiggy,,https://www.swiggy.com,,Order food
+,Zomato,,https://www.zomato.com,,"Order food, book a table"
+,Ferns N Petals,,https://www.fnp.com,,"Send flowers, cakes and gifts"
+,BookMyShow,,https://in.bookmyshow.com,,Movie and event tickets
+,Urban Company,,https://www.urbancompany.com,,"Call a plumber, electrician, carpenter, cleaner, AC or appliance repair to your home"
+,NoBroker,,https://www.nobroker.in,,"Rent or sell a house, packers and movers"
+,Cashify,,https://www.cashify.in,,"Sell an old phone, repair a phone"
+,OLX,,https://www.olx.in,,"Sell used things, furniture, a bike or a car"
+,Naukri,,https://www.naukri.com,,"Find a job, update your resume"
+,LinkedIn,,https://www.linkedin.com,,"Professional profile, jobs"
+bank,State Bank of India (SBI),sbi|state bank|state bank of india,https://sbi.bank.in,,
+bank,HDFC Bank,hdfc,https://www.hdfc.bank.in,,
+bank,ICICI Bank,icici,https://www.icici.bank.in,,
+bank,Axis Bank,axis,https://www.axis.bank.in,,
+bank,Kotak Mahindra Bank,kotak,https://www.kotak.bank.in,,
+bank,Punjab National Bank (PNB),pnb|punjab national,https://www.pnb.bank.in,,
+bank,Bank of Baroda,bank of baroda|bob,https://www.bankofbaroda.bank.in,,
+bank,Canara Bank,canara,https://www.canarabank.bank.in,,
+bank,Union Bank of India,union bank|union bank of india,https://www.unionbankofindia.bank.in,,
+bank,Bank of India,bank of india|boi,https://bankofindia.bank.in,,
+bank,Indian Bank,indian bank,https://indianbank.bank.in,,
+bank,Central Bank of India,central bank|central bank of india,https://centralbank.bank.in,,
+bank,Indian Overseas Bank,indian overseas|iob,https://www.iob.bank.in,,
+bank,UCO Bank,uco,https://www.uco.bank.in,,
+bank,IDBI Bank,idbi,https://www.idbi.bank.in,,
+bank,Yes Bank,yes bank,https://www.yes.bank.in,,
+bank,IndusInd Bank,indusind,https://www.indusind.bank.in,,
+bank,IDFC First Bank,idfc,https://www.idfcfirst.bank.in,,
+bank,Federal Bank,federal,https://www.federal.bank.in,,
+bank,South Indian Bank,south indian,https://www.southindianbank.bank.in,,
+bank,Karnataka Bank,karnataka bank,https://www.karnatakabank.bank.in,,
+bank,City Union Bank,city union,https://www.cityunionbank.bank.in,,
+bank,Tamilnad Mercantile Bank,tamilnad mercantile|tamil nadu mercantile|tmb,https://www.tmb.bank.in,,
+bank,RBL Bank,rbl,https://www.rbl.bank.in,,
+bank,Bandhan Bank,bandhan,https://bandhan.bank.in,,
+bank,AU Small Finance Bank,au bank|au small finance,https://www.au.bank.in,,
+bank,Punjab and Sind Bank,punjab and sind|punjab & sind,https://punjabandsind.bank.in,,
+bank,Jammu and Kashmir Bank,jammu and kashmir|jammu & kashmir|j&k,https://jkb.bank.in,,
+bank,DBS Bank,dbs,https://www.dbs.bank.in/in/index/default.page,,
+bank,HSBC,hsbc,https://www.hsbc.bank.in,,
+bank,Standard Chartered,standard chartered,https://www.sc.bank.in,,
+bank,India Post Payments Bank,india post|ippb,https://ippbonline.bank.in,,
+bank,SBI Card,sbi card|sbi credit card,https://www.sbicard.com,,
+electricity,BESCOM (Bengaluru),bescom,https://bescom.karnataka.gov.in,,
+electricity,HESCOM (Hubballi),hescom,https://hescom.karnataka.gov.in,,
+electricity,MESCOM (Mangaluru),mescom,https://mescom.karnataka.gov.in,,
+electricity,GESCOM (Kalaburagi),gescom,https://gescom.karnataka.gov.in,,
+electricity,CESC (Mysuru),cesc mysore|cesc mysuru|chamundeshwari|chescom,https://cescmysore.karnataka.gov.in,1912,
+electricity,Mahavitaran MSEDCL (Maharashtra),msedcl|mahavitaran|mahadiscom|mseb,https://www.mahadiscom.in,,
+electricity,Adani Electricity (Mumbai),adani,https://www.adanielectricity.com,19122,
+electricity,Tata Power (Mumbai),tata power,https://www.tatapower.com,,
+electricity,Tata Power DDL (North Delhi),tata power ddl|tpddl|tata power delhi,https://www.tatapower-ddl.com,19124,
+electricity,BSES (Delhi),bses,https://www.bsesdelhi.com,,
+electricity,TNPDCL (Tamil Nadu),tnpdcl|tneb|tangedco,https://www.tnpdcl.org,94987 94987,
+electricity,"TGSPDCL (Hyderabad, south Telangana)",tgspdcl|tsspdcl,https://tgsouthernpower.org,,
+electricity,"TGNPDCL (Warangal, north Telangana)",tgnpdcl|tsnpdcl,https://tgnpdcl.com,1912,
+electricity,"APSPDCL (Tirupati, Nellore)",apspdcl,https://www.apspdcl.in,1912,
+electricity,APEPDCL (Visakhapatnam),apepdcl,https://www.apeasternpower.com,1912,
+electricity,"APCPDCL (Vijayawada, Guntur)",apcpdcl,https://apcpdcl.in,,
+electricity,KSEB (Kerala),kseb,https://wss.kseb.in,1912,
+electricity,UPPCL (Uttar Pradesh),uppcl,https://uppcl.org,1912,
+electricity,CESC (Kolkata),cesc|cesc kolkata,https://www.cesc.co.in,1912,
+electricity,WBSEDCL (West Bengal),wbsedcl,https://www.wbsedcl.in,19121,
+electricity,PSPCL (Punjab),pspcl,https://www.pspcl.in,1912,
+electricity,UHBVN (north Haryana),uhbvn,https://www.uhbvn.org.in,1912,
+electricity,"DHBVN (Gurugram, south Haryana)",dhbvn,https://www.dhbvn.org.in,,
+electricity,"GUVNL (Gujarat: DGVCL, MGVCL, PGVCL, UGVCL)",guvnl|dgvcl|mgvcl|pgvcl|ugvcl,https://www.guvnl.com,,
+electricity,"Torrent Power (Ahmedabad, Surat)",torrent,https://connect.torrentpower.com,,
+electricity,MPMKVVCL (Bhopal),mpcz|mpmkvvcl|mpeb,https://portal.mpcz.in,,
+electricity,CSPDCL (Chhattisgarh),cspdcl,https://www.cspdcl.co.in,,
+electricity,NBPDCL (North Bihar),nbpdcl,https://www.nbpdcl.co.in,,
+electricity,"SBPDCL (Patna, South Bihar)",sbpdcl,https://www.sbpdcl.co.in,1912,
+electricity,JBVNL (Jharkhand),jbvnl,https://jbvnl.co.in,1912,
+electricity,"TPCODL (Bhubaneswar, Cuttack)",tpcodl,https://www.tpcentralodisha.com,1912,
+electricity,TPNODL (north Odisha),tpnodl,https://www.tpnodl.com,1912,
+electricity,TPSODL (south Odisha),tpsodl,https://www.tpsouthernodisha.com,1912,
+electricity,TPWODL (west Odisha),tpwodl,https://www.tpwesternodisha.com,1912,
+electricity,HPSEB (Himachal Pradesh),hpseb,https://www.hpseb.in,1912,
+electricity,APDCL (Assam),apdcl,https://www.apdcl.org,,
+gas,Indane,indane|indian oil,https://cx.indianoil.in,,
+gas,Bharat Gas,bharat gas|bharatgas|bharat petroleum|bpcl,https://my.ebharatgas.com,,
+gas,HP Gas,hp gas|hpgas|hindustan petroleum|hpcl,https://myhpgas.in,,
+gas,Mahanagar Gas (Mumbai),mahanagar,https://www.mahanagargas.com,,
+gas,Indraprastha Gas IGL (Delhi),indraprastha|igl,https://www.iglonline.net,,
+gas,Adani Gas,adani,https://www.adanigas.com,,
+gas,"Gujarat Gas, now Gujarat Energy",gujarat gas|gujarat energy,https://www.gujarat-energy.com,,
+water,Delhi Jal Board,delhi,https://delhijalboard.delhi.gov.in,1916,
+water,BWSSB (Bengaluru),bwssb|bengaluru|bangalore,https://bwssb.karnataka.gov.in,1916,
+water,Chennai Metro Water,chennai|cmwssb,https://cmwssb.tn.gov.in,,
+water,Hyderabad Metro Water,hyderabad|hmwssb|hmws,https://www.hyderabadwater.gov.in,155313,
+phone,Jio,jio,https://www.jio.com,,
+phone,Airtel,airtel,https://www.airtel.in,,
+phone,Vi (Vodafone Idea),vi|vodafone|idea,https://www.myvi.in,,
+phone,BSNL,bsnl,https://www.bsnl.co.in,,
+phone,ACT Fibernet,act|act fibernet,https://www.actcorp.in,,
+tv,Tata Play,tata play|tata sky,https://www.tataplay.com,,
+tv,Dish TV,dish tv|dishtv,https://www.dishtv.in,,
+tv,d2h,videocon,https://www.d2h.com,,
+tv,Sun Direct,sun direct,https://www.sundirect.in,,
+tv,Airtel Digital TV,airtel,https://www.airtel.in,,
+insurance,LIC,lic|life insurance corporation,https://licindia.in,,
+insurance,SBI Life,sbi life,https://www.sbilife.co.in,,
+insurance,HDFC Life,hdfc life,https://www.hdfclife.com,,
+insurance,ICICI Prudential Life,icici prudential|icici pru,https://www.iciciprulife.com,,
+insurance,Axis Max Life,max life,https://www.axismaxlife.com,,
+insurance,Tata AIA,tata aia,https://www.tataaia.com,,
+insurance,Kotak Life,kotak,https://www.kotaklife.com,,
+insurance,Star Health,star health,https://www.starhealth.in,,
+insurance,Niva Bupa,niva bupa|max bupa,https://www.nivabupa.com,,
+insurance,Care Health,care health|care insurance,https://www.careinsurance.com,,
+insurance,New India Assurance,new india,https://www.newindia.co.in,,
+insurance,National Insurance,national insurance,https://nationalinsurance.nic.co.in,,
+insurance,Oriental Insurance,oriental,https://orientalinsurance.org.in,,
+insurance,United India Insurance,united india,https://uiic.co.in,,
+insurance,HDFC ERGO,hdfc ergo,https://www.hdfcergo.com,,
+insurance,ICICI Lombard,icici lombard,https://www.icicilombard.com,,
+insurance,"Bajaj General, earlier Bajaj Allianz",bajaj,https://www.bajajgeneralinsurance.com,,
+insurance,Tata AIG,tata aig,https://www.tataaig.com,,
+insurance,SBI General,sbi general,https://www.sbigeneral.in,,
+insurance,"IndusInd General, earlier Reliance General",reliance general|indusind general,https://www.indusindinsurance.com,,
+insurance,ACKO,acko,https://www.acko.com,,
+insurance,Digit,digit,https://www.godigit.com,,
+city,Bengaluru property tax (BBMP),bengaluru|bangalore|bbmp,https://bbmptax.karnataka.gov.in,,
+city,Mumbai (BMC),mumbai|bmc|mcgm,https://portal.mcgm.gov.in,,
+city,Delhi (MCD),delhi|mcd,https://mcdonline.nic.in,,
+city,Hyderabad (GHMC),hyderabad|ghmc,https://www.ghmc.gov.in,,
+city,Chennai (GCC),chennai|gcc,https://www.chennaicorporation.gov.in/gcc/,1913,
+city,Kolkata (KMC),kolkata|kmc,https://www.kmcgov.in,,
+city,Pune (PMC),pune|pmc,https://www.pmc.gov.in,,
+city,Pimpri-Chinchwad (PCMC),pimpri|chinchwad|pcmc,https://www.pcmcindia.gov.in,,
+city,Navi Mumbai (NMMC),navi mumbai|nmmc,https://www.nmmc.gov.in,,
+city,Thane,thane,https://thanecity.gov.in,,
+city,Nagpur,nagpur,https://www.nmcnagpur.gov.in,,
+city,Ahmedabad,ahmedabad,https://ahmedabadcity.gov.in,,
+city,Surat,surat,https://www.suratmunicipal.gov.in,,
+city,Vadodara,vadodara|baroda,https://vmc.gov.in,,
+city,Indore,indore,https://www.imcindore.mp.gov.in,,
+state,Karnataka (Seva Sindhu),karnataka|seva sindhu|bengaluru|bangalore,https://sevasindhu.karnataka.gov.in,,
+state,Maharashtra (Aaple Sarkar),maharashtra|aaple sarkar|mumbai|pune,https://aaplesarkar.mahaonline.gov.in,,
+state,Delhi (e-District),delhi,https://edistrict.delhigovt.nic.in,,
+state,Uttar Pradesh (e-District),uttar pradesh,https://edistrict.up.gov.in,,
+state,Tamil Nadu (e-Sevai),tamil nadu|chennai,https://www.tnesevai.tn.gov.in,,
+state,Kerala (e-District),kerala,https://edistrict.kerala.gov.in,,
+state,Telangana (MeeSeva),telangana|hyderabad,https://ts.meeseva.telangana.gov.in,,
+state,Andhra Pradesh (MeeSeva),andhra pradesh|andhra,https://ap.meeseva.gov.in,,
+state,West Bengal (e-District),west bengal|kolkata,https://edistrict.wb.gov.in,,
+state,Rajasthan (e-Mitra),rajasthan|jaipur,https://emitra.rajasthan.gov.in,,
+state,Punjab (Connect Punjab),punjab,https://connect.punjab.gov.in,,
+state,Haryana (Saral),haryana|gurugram|gurgaon,https://saralharyana.gov.in,,
+state,Madhya Pradesh (e-District),madhya pradesh|bhopal|indore,https://mpedistrict.gov.in,,
+state,Bihar (RTPS),bihar|patna,https://serviceonline.bihar.gov.in,,
+state,Odisha (e-District),odisha|bhubaneswar,https://edistrict.odisha.gov.in,,
+state,Assam (Sewa Setu),assam|guwahati,https://sewasetu.assam.gov.in,,
