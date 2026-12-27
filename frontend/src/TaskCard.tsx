@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { call, type Doc, type Step, type Task } from './api'
+import { call, type Attempt, type Doc, type Step, type Task } from './api'
 import Listen from './Listen'
 import { Scene } from './Warli'
 
@@ -28,7 +28,7 @@ type Props = {
   isSaying: (text: string) => boolean
   /** Says the text, or stops if it is being said. */
   onSpeak: (text: string, language: string) => void
-  attempt: (work: () => Promise<void>) => Promise<void>
+  attempt: Attempt
 }
 
 export default function TaskCard(props: Props) {
@@ -106,7 +106,9 @@ export default function TaskCard(props: Props) {
                     : name === 'due_date'
                       ? showDate(doc.due_date!)
                       : doc[name]}
-                {doc[name] !== null && (doc.confidence[name] ?? 0) < SURE && <mark>Please check</mark>}
+                {doc[name] !== null && (doc.confidence[name] ?? 0) < SURE && (
+                  <mark>Please check</mark>
+                )}
               </dd>
             </div>
           ))}

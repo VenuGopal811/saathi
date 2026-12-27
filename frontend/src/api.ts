@@ -35,10 +35,34 @@ export type Task = {
 
 export type AgentReply = { reply: string; language_code: string; task: Task | null }
 
+export type Me = { email: string; language: string | null }
+
+/** Runs some work and shows the person what went wrong if it fails. */
+export type Attempt = (work: () => Promise<void>) => Promise<void>
+
+/** What Saathi can speak, each under its own name. */
+export const LANGUAGES: [string, string][] = [
+  ['hi-IN', 'हिन्दी'],
+  ['en-IN', 'English'],
+  ['bn-IN', 'বাংলা'],
+  ['gu-IN', 'ગુજરાતી'],
+  ['kn-IN', 'ಕನ್ನಡ'],
+  ['ml-IN', 'മലയാളം'],
+  ['mr-IN', 'मराठी'],
+  ['od-IN', 'ଓଡ଼ିଆ'],
+  ['pa-IN', 'ਪੰਜਾਬੀ'],
+  ['ta-IN', 'தமிழ்'],
+  ['te-IN', 'తెలుగు'],
+]
+
 // The backend's own address when online. On your computer Vite passes calls on to it.
 const BACKEND = import.meta.env.VITE_API_URL || location.origin
-// There are no accounts. This random id is what lets a browser open its own tasks and no others.
-const OWNER: string = (localStorage.owner ??= crypto.randomUUID())
+
+/** Forgets who was logged in. The reload clears their tasks off the page. */
+export function leave() {
+  localStorage.removeItem('token')
+  location.reload()
+}
 
 export async function call(
   method: string,
@@ -51,10 +75,14 @@ export async function call(
     method,
     signal,
     body: form ? body : body && JSON.stringify(body),
-    headers: { 'X-Owner': OWNER, ...(body && !form && { 'Content-Type': 'application/json' }) },
+    headers: {
+      ...(localStorage.token && { Authorization: `Bearer ${localStorage.token}` }),
+      ...(body && !form && { 'Content-Type': 'application/json' }),
+    },
   }).catch(() => {
     throw new Error('Saathi could not be reached. Check the connection and try again.')
   })
+  if (response.status === 401 && localStorage.token) leave() // that login has ended
   if (!response.ok) {
     const problem = await response.json().catch(() => null)
     throw new Error(

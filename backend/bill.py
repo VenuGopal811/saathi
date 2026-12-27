@@ -44,7 +44,7 @@ class Bill(BaseModel):
 
     def in_words(self) -> str:
         """A short English line, ready to translate."""
-        parts = [f"{self.biller or 'Your'} bill"]
+        parts = [f"{self.biller} bill" if self.biller else "bill"]
         if self.amount is not None:
             parts.append(f"{self.amount:g} rupees")
         if self.due_date:

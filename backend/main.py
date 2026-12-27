@@ -5,12 +5,13 @@ from contextlib import asynccontextmanager, suppress
 from typing import Annotated, Literal
 
 import httpx
-from fastapi import FastAPI, Form, Header, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlmodel import Session, col, select
 
+import accounts
 import db
 import sarvam
 from agent import agent, say, write_draft
@@ -39,11 +40,22 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Saathi", lifespan=lifespan)
 # Online, the page lives on another address. Any page may call: there are no cookies to abuse, and
-# tasks open only with their owner's id.
+# all but /usage and logging in needs the token that a login gives.
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+app.include_router(accounts.router)
 
-# There are no accounts. Each browser makes up a random id, and only that id reaches its tasks.
-Owner = Annotated[str, Header(alias="X-Owner", min_length=32, max_length=64)]
+
+def owner_of(user: accounts.User) -> str:
+    return str(user.id)
+
+
+def language_of(user: accounts.User) -> str:
+    return user.language or "hi-IN"
+
+
+Owner = Annotated[str, Depends(owner_of)]
+Language = Annotated[str, Depends(language_of)]
+signed_in = [Depends(accounts.signed_in)]
 
 
 @app.exception_handler(SarvamError)
@@ -75,7 +87,7 @@ async def read_upload(upload: UploadFile, limit: int, name: str) -> bytes:
     return data
 
 
-@app.post("/voice")
+@app.post("/voice", dependencies=signed_in)
 async def voice(audio: UploadFile) -> Transcript:
     data = await read_upload(audio, MAX_AUDIO_BYTES, "recording")
     # Browsers send "audio/webm;codecs=opus". Sarvam wants the plain type.
@@ -85,7 +97,7 @@ async def voice(audio: UploadFile) -> Transcript:
     return Transcript(**result)
 
 
-@app.post("/speak")
+@app.post("/speak", dependencies=signed_in)
 async def speak(body: SpeakRequest) -> StreamingResponse:
     sound = sarvam.text_to_speech(body.text, body.language_code)
     # Wait for the first piece, so a failed call can still answer with an error.
@@ -103,7 +115,6 @@ async def speak(body: SpeakRequest) -> StreamingResponse:
 
 class AgentRequest(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
-    language_code: str | None = None
 
 
 class AgentReply(BaseModel):
@@ -140,8 +151,7 @@ def agent_reply(owner: str, reply: str, language: str, task_id: int | None) -> A
 
 
 @app.post("/agent")
-async def run_agent(owner: Owner, body: AgentRequest) -> AgentReply:
-    language = body.language_code or "hi-IN"
+async def run_agent(owner: Owner, language: Language, body: AgentRequest) -> AgentReply:
     state = await agent.ainvoke(
         {"owner": owner, "text": body.text, "language": language, "source": "voice"}
     )
@@ -151,9 +161,9 @@ async def run_agent(owner: Owner, body: AgentRequest) -> AgentReply:
 @app.post("/doc")
 async def doc(
     owner: Owner,
+    language: Language,
     photo: UploadFile,
     task_id: Annotated[int | None, Form()] = None,
-    language_code: Annotated[str, Form()] = "hi-IN",
 ) -> AgentReply:
     """Fills in a task from a bill photo, or makes a new task when none is given."""
     if photo.content_type not in ("image/jpeg", "image/png"):
@@ -168,9 +178,9 @@ async def doc(
         raise HTTPException(422, "No bill details found. Try a closer, brighter photo.")
     if not task_id:
         # The planner writes in the language it reads, so hand it the bill in the user's own.
-        text = await say(f"Pay this: {bill.in_words()}", language_code)
+        text = await say(f"I have to pay my {bill.in_words()}.", language)
         state = await agent.ainvoke(
-            {"owner": owner, "text": text, "language": language_code, "source": "doc"}
+            {"owner": owner, "text": text, "language": language, "source": "doc"}
         )
         task_id = state["task_id"]
     with Session(db.engine) as session:
@@ -178,8 +188,8 @@ async def doc(
         task.due_date = bill.due_date or task.due_date
         session.merge(db.DocFields(task_id=task_id, confidence=confidence, **bill.model_dump()))
         session.commit()
-    reply = await say(f"I read it: {bill.in_words()}. Please check it once.", language_code)
-    return agent_reply(owner, reply, language_code, task_id)
+    reply = await say(f"I read your {bill.in_words()}. Please check it once.", language)
+    return agent_reply(owner, reply, language, task_id)
 
 
 @app.post("/draft")

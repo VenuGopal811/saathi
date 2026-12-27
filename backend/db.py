@@ -23,6 +23,22 @@ class Cache(SQLModel, table=True):
     value: str
 
 
+class User(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    email: str = Field(unique=True)  # in lower case
+    password: str | None = None  # salt and scrypt hash, or nothing for someone who uses Google
+    google_id: str | None = Field(default=None, unique=True)
+    language: str | None = None  # what Saathi speaks with them, once they have picked it
+    wrong_tries: int = 0
+    wrong_at: float = 0
+
+
+class Login(SQLModel, table=True):
+    key: str = Field(primary_key=True)  # SHA-256 of the token, so a stolen database opens nothing
+    user_id: int = Field(foreign_key="user.id")
+    until: float
+
+
 class TaskFields(SQLModel):
     title: str
     title_lang: str
@@ -35,7 +51,7 @@ class TaskFields(SQLModel):
 
 class Task(TaskFields, table=True):
     id: int | None = Field(default=None, primary_key=True)
-    owner: str = Field(index=True)  # the random id of the browser it was made in
+    owner: str = Field(index=True)  # the user's id
     steps: list["Step"] = Relationship(
         cascade_delete=True, sa_relationship_kwargs={"order_by": "Step.order"}
     )

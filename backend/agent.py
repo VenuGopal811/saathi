@@ -15,10 +15,25 @@ from dates import resolve_due, today
 
 log = logging.getLogger("uvicorn.error")
 
+LANGUAGES = {
+    "hi-IN": "Hindi",
+    "en-IN": "English",
+    "bn-IN": "Bengali",
+    "gu-IN": "Gujarati",
+    "kn-IN": "Kannada",
+    "ml-IN": "Malayalam",
+    "mr-IN": "Marathi",
+    "od-IN": "Odia",
+    "pa-IN": "Punjabi",
+    "ta-IN": "Tamil",
+    "te-IN": "Telugu",
+}
+
 SYSTEM = """You are Saathi. Turn what the user said into one JSON plan.
-Write title, steps and reply in the language {language}, in its own script, in simple everyday words, even if the input is in English.
+Send compact JSON on a single line, with no blanks between the parts.
+Write title, steps and reply in {language}, in its own script, in simple everyday words, whatever language the user speaks.
 intent: draft_message if they want to write or send something to someone, like a wish, a message, a complaint or a letter. add_task for any other chore. other if it is not a chore.
-title: the chore in a few words.
+title: the chore in a few words. Add no detail they did not give.
 due: when it is due, as one of: today, tomorrow, day after tomorrow, an English weekday name, "in N days", "5th", "5 January", end of month. Translate the day to English. null if they did not say. Never work out a date yourself. In Hindi, kal is tomorrow and parso is day after tomorrow.
 steps: 2 to 4 tiny steps the user does themselves, in order. The first must be so small it takes under 2 minutes at home, like opening an app, finding a paper or reading the draft. The draft is already written, so never ask them to write it.
 action: draft for the step where the user checks and sends the draft, camera for a step where they photograph a bill or form, otherwise none.
@@ -81,9 +96,12 @@ class State(TypedDict, total=False):
 
 
 async def understand(state: State) -> State:
+    language = LANGUAGES[state["language"]]
+    # Said again after the chore, or the plan often comes in the language the chore was spoken in.
+    remind = f"(Write title, steps and reply in {language}. Write text_en in English.)"
     messages = [
-        {"role": "system", "content": SYSTEM.format(language=state["language"])},
-        {"role": "user", "content": state["text"]},
+        {"role": "system", "content": SYSTEM.format(language=language)},
+        {"role": "user", "content": f"{state['text']}\n\n{remind}"},
     ]
     for _ in range(2):
         answer = ""

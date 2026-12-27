@@ -4,8 +4,9 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   plugins: [react()],
   server: {
+    headers: { 'Referrer-Policy': 'no-referrer-when-downgrade' }, // for Google's button on localhost
     proxy: {
-      '^/(voice|speak|agent|doc|draft|tasks|steps)': {
+      '^/(account|voice|speak|agent|doc|draft|tasks|steps)': {
         target: 'http://127.0.0.1:8000',
         // When the backend breaks off, tell the browser too, or it waits for the rest forever.
         configure: (proxy) =>

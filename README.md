@@ -10,7 +10,7 @@ Demo video: coming on Dec 29.
 ## What it does
 
 - **Say a chore.** Hold the mic and say "kal bijli ka bill bharna hai". Saathi notes the task with
-  a real date and answers out loud in the language you spoke.
+  a real date and answers out loud in the language you picked.
 - **Start small.** Every task comes with 2 to 4 tiny steps, and the first takes under 2 minutes.
 - **Photograph a bill.** Saathi reads the biller, the amount, the last date and the account number,
   and marks what you should check.
@@ -19,8 +19,9 @@ Demo video: coming on Dec 29.
 
 Saathi never sends, pays or books anything. The last step is always yours.
 
-You can speak any of 22 Indian languages, or mix one with English. Saathi has its own voice for ten
-of them and for English, and uses its Hindi voice for the rest.
+You can speak any of 22 Indian languages, or mix one with English. The first time you log in, Saathi
+asks which language it should speak with you: Hindi, English, Bengali, Gujarati, Kannada, Malayalam,
+Marathi, Odia, Punjabi, Tamil or Telugu. You can change it at the top of the page.
 
 ## Sarvam products used
 
@@ -42,7 +43,10 @@ then runs a LangGraph agent: understand, plan, act, reply. One Sarvam 105B call 
 and Pydantic checks it. A bad plan is asked for once more, and after that the chore is kept as a
 plain note. Dates are worked out in code, in Indian time, never by the model.
 
-There are no accounts. Each browser makes up a random id, and only that browser can open its tasks.
+People log in with an email and a password, or with Google, and see only their own tasks. Passwords
+are stored as salted scrypt hashes, and ten wrong tries lock an account for 15 minutes. Saathi sends no
+email yet, so it does not check that an address is yours and cannot reset a password.
+
 Recordings and photos are not kept. Their text is, so the same file is never paid for twice.
 
 ## Run it
@@ -70,6 +74,16 @@ npm run dev
 
 Open http://localhost:5173. Browsers allow the microphone only on localhost or
 HTTPS, so opening the page from a phone over plain HTTP will not record.
+
+**Sign in with Google** is off until you give the server a Google client id:
+
+1. Open [Clients](https://console.developers.google.com/auth/clients) in the Google Cloud console. If
+   it asks, set up the app first: name `Saathi`, your email, audience **External**.
+2. Click **Create client** and choose **Web application**. Add every address the page has as an
+   **Authorized JavaScript origin**: `http://localhost`, `http://localhost:5173` and the public one.
+   No redirect address is needed.
+3. Put the client id, not the secret, in `.env` as `GOOGLE_CLIENT_ID` and restart the server. The
+   button then appears on the login page. Google may take some minutes to accept a new address.
 
 ## Test it
 
@@ -101,13 +115,17 @@ The server goes on Railway and the page on Vercel. Both have a free plan that is
 If Railway says "Limited Trial", open [railway.com/verify](https://railway.com/verify). Until then it
 may block the calls to Sarvam.
 
+Later changes do not reach Railway by themselves. After a push, click the magnifier at the top right
+of the project and choose **Deploy latest commit**. The server is away for a few seconds.
+
 **The page**
 
 1. On [vercel.com/new](https://vercel.com/new) click **Import** next to the repository.
 2. Vercel finds two apps. Next to `frontend` click **Import single project**.
 3. Under **Environment Variables** add `VITE_API_URL` with the Railway address, such as
    `https://saathi-production.up.railway.app`.
-4. Click **Deploy**, open the address Vercel shows, and say a chore.
+4. Click **Deploy**, open the address Vercel shows, and say a chore. From then on Vercel updates the
+   page at every push.
 
 **Keep an eye on credits**
 

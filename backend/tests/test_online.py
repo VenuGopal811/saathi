@@ -3,6 +3,7 @@
 import pytest
 
 import sarvam
+from conftest import log_in
 from tests.test_agent import CHAT, PLAN, answer, say
 
 PHOTO = {"photo": ("bill.png", b"png", "image/png")}
@@ -26,7 +27,7 @@ def test_strangers_cannot_see_or_change_a_task(client, sarvam_api, method, url, 
     assert (mine["id"], mine["steps"][0]["id"], mine["draft"]["id"]) == (1, 1, 1)
     calls = len(sarvam_api.sent)
 
-    stranger = {"X-Owner": "b" * 36}
+    stranger = log_in("stranger@example.com")
     assert client.get("/tasks", headers=stranger).json() == []
     assert client.request(method, url, headers=stranger, **body).status_code == 404
     assert len(sarvam_api.sent) == calls
@@ -50,7 +51,8 @@ def test_daily_limit_stops_calls_to_sarvam(client, sarvam_api, monkeypatch):
 
 def test_a_page_on_another_address_may_call(client):
     asked = {"Origin": "https://saathi.example", "Access-Control-Request-Method": "PATCH"}
-    asked["Access-Control-Request-Headers"] = "content-type,x-owner"
+    asked["Access-Control-Request-Headers"] = "content-type,authorization"
     allowed = client.options("/tasks/1", headers=asked)
     assert allowed.status_code == 200
     assert allowed.headers["access-control-allow-origin"] == "*"
+    assert "authorization" in allowed.headers["access-control-allow-headers"]

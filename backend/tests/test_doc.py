@@ -46,7 +46,7 @@ def test_photo_alone_makes_a_task(client, sarvam_api):
     assert task["doc"]["amount"] == 1240
     # The planner got the bill in the user's language, or it would answer in English.
     chat = next(request for request in sarvam_api.sent if request.url.path == CHAT)
-    assert json.loads(chat.content)["messages"][1]["content"] == "पढ़ लिया"
+    assert json.loads(chat.content)["messages"][1]["content"].startswith("पढ़ लिया\n")
 
 
 def test_photo_without_a_bill_changes_nothing(client, sarvam_api):

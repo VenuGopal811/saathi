@@ -28,7 +28,7 @@ def answer(plan) -> dict:
 
 
 def say(client, text="kal tak bijli ka bill bharna hai"):
-    response = client.post("/agent", json={"text": text, "language_code": "hi-IN"})
+    response = client.post("/agent", json={"text": text})
     assert response.status_code == 200
     return response.json()
 
