@@ -77,9 +77,11 @@ export async function openMic(): Promise<Mic> {
     if (echo-- > 0) return // the end of Saathi's own voice, still in the room
 
     const level = Math.sqrt(data.reduce((sum, value) => sum + value * value, 0) / FRAME)
-    // The quietest moment of the last 2 seconds is the noise of the room.
+    // The quietest tenth of the last 2 seconds is the noise of the room. Not the very quietest, as
+    // a short gap in the sound would make a fan count as speech.
     levels = [...levels.slice(-2 * SECOND), level]
-    const isLoud = level > Math.max(0.01, 3 * Math.min(...levels))
+    const noise = [...levels].sort((a, b) => a - b)[Math.floor(levels.length / 10)]
+    const isLoud = level > Math.max(0.01, 3 * noise)
 
     frames.push(data)
     if (!speaking) {

@@ -77,9 +77,21 @@ def test_chore_is_kept_as_a_note_when_planning_fails(client, sarvam_api):
 
 
 def test_small_talk_makes_no_task(client, sarvam_api):
-    sarvam_api[CHAT] = answer({**PLAN, "intent": "other", "title": ""})
+    chat = {"intent": "other", "title": "", "lookup": None, "reply": "बढ़िया! कौन सा काम टल रहा है?"}
+    sarvam_api[CHAT] = answer({**PLAN, **chat})
     assert say(client, "kaise ho")["task"] is None
     assert client.get("/tasks").json() == []
+
+
+def test_saathi_never_says_noted_without_saving(client, sarvam_api):
+    noted = {**PLAN, "intent": "other", "lookup": None}
+    answers = [answer(noted), answer(PLAN)]
+    sarvam_api[CHAT] = lambda _: answers.pop(0)
+    assert say(client)["task"]["title"] == PLAN["title"]
+
+    sarvam_api[CHAT] = answer({**noted, "lookup": "pay UPCL bill", "reply": "नोट किया। और कुछ?"})
+    sarvam_api["/translate"] = {"translated_text": "नोट कर लिया"}
+    assert say(client, "UPCL ka bill")["task"]["title"] == "UPCL ka bill"
 
 
 def test_tasks_and_steps_can_be_finished_and_deleted(client, sarvam_api):

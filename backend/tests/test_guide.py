@@ -36,7 +36,7 @@ def chats(sarvam_api) -> list[list[dict]]:
 def test_the_talk_leads_through_the_steps(client, sarvam_api, add, talk):  # noqa: F811
     sarvam_api[ROUTER] = finds("Passport Seva")
     task = add("renew passport")
-    first = talk(task, {"reply": "पहले bill ढूँढिए।"}, event="start")
+    first = talk(task, {"reply": "पहले bill ढूँढिए।"}, event="start", is_open="true")
     assert (first["reply"], first["over"], first["language_code"]) == (
         "पहले bill ढूँढिए।",
         False,
@@ -49,6 +49,7 @@ def test_the_talk_leads_through_the_steps(client, sarvam_api, add, talk):  # noq
     assert second["heard"] == "हो गया"
     assert [step["done"] for step in second["task"]["steps"]] == [True, False]
     assert "पहले bill ढूँढिए।" in str(chats(sarvam_api)[1])
+    assert 'The button "Open Passport Seva"' in chats(sarvam_api)[1][0]["content"]
 
     # Not done after all, and then all done by a tap each
     assert talk(task, {"now": 1}, hears="नहीं, अभी नहीं")["task"]["steps"][0]["done"] is False

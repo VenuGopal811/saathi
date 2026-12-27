@@ -757,6 +757,7 @@ body > .guide {
 }
 
 .guide .actions .start,
+.guide .actions a.start:hover,
 .guide .actions .start:hover:enabled {
   border-color: var(--paste);
   background: var(--paste);

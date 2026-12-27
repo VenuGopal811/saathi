@@ -11,7 +11,8 @@ const LABELS: Record<Talk['status'], string> = {
 
 /** The live talk on the page, or in the small window, and its question in the new tab. */
 export default function Guide(talk: Talk) {
-  const { task, status, hasMic, heard, said, language, problem, tab, small, take, stop } = talk
+  const { task, status, hasMic, heard, said, language, problem, tab, small, isOpen } = talk
+  const { take, onOpen, stop } = talk
   const { lookup, steps } = task
   const site = lookup?.sites?.[0]
   const at = steps.findIndex((step) => !step.done)
@@ -56,12 +57,21 @@ export default function Guide(talk: Talk) {
       )}
       <div className="actions">
         {!lookup?.question && site && (
-          <a href={site.address} target="_blank" rel="noreferrer">
+          <a
+            className={isOpen ? '' : 'start'}
+            href={site.address}
+            target="_blank"
+            rel="noreferrer"
+            onClick={onOpen}
+          >
             Open {site.name}
           </a>
         )}
         {!lookup?.question && (
-          <button className="start" onClick={() => take({ event: 'next' })}>
+          <button
+            className={site && !isOpen ? '' : 'start'}
+            onClick={() => take({ event: 'next' })}
+          >
             Done, next step
           </button>
         )}

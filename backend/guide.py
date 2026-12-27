@@ -34,6 +34,11 @@ wrong_site: true only if they say that this website is of the wrong bank, compan
 over: true if every step is done, or if they want to stop or do it later. Otherwise false.
 reply: what you say to them. When a step is done, tell them the next one. When every step is done, congratulate them. Leave it empty only if they were clearly talking to someone else."""
 
+NO_WEBSITE = "You have no website for this chore. Never make one up."
+IS_OPEN = "The website of {name} is open in front of them."
+# An iPhone turns the mic off while another page is in front.
+HAS_BUTTON = """The button "Open {name}" in front of them leads to the website of {name}. You cannot hear them while they are there. So when a step needs the website, tell them to tap that button, or to go back there if they have been there already, what to do there, and to come back to you when it is done."""
+
 # What the model is told when they did not speak
 EVENTS = {
     "start": "(The call starts. Tell them what to do first, and that they can say when it is done or ask you anything.)",
@@ -65,15 +70,21 @@ async def pick(task: db.TaskOut, language: str, heard: str, lines: list[Line]) -
 
 
 async def lead(
-    task: db.TaskOut, language: str, said: str, lines: list[Line], at: int, spoken: bool
+    task: db.TaskOut,
+    language: str,
+    said: str,
+    lines: list[Line],
+    at: int,
+    spoken: bool,
+    is_open: bool,
 ) -> BaseModel:
     """What to say while they are at one step. Only their own words move them to another."""
     end = len(task.steps) + 1
-    sites = task.lookup and task.lookup.sites
+    website = NO_WEBSITE
+    if task.lookup and task.lookup.sites:
+        website = (IS_OPEN if is_open else HAS_BUTTON).format(name=task.lookup.sites[0]["name"])
     rules = LEAD.format(
-        website=f"The website of {sites[0]['name']} is open in front of them."
-        if sites
-        else "You have no website for this chore. Never make one up.",
+        website=website,
         steps="\n".join(
             f"{number}. {step.text}{' (done)' if step.done else ''}"
             for number, step in enumerate(task.steps, 1)

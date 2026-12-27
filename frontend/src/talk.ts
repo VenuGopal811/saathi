@@ -22,7 +22,9 @@ export type Talk = {
   problem: string
   tab?: HTMLElement // the page of the new tab, until it becomes the website
   small?: HTMLElement // the page of the small window on top
+  isOpen: boolean // the website is up, by itself or by a tap on its button
   take: (part: Part) => void
+  onOpen: () => void
   stop: () => void
 }
 
@@ -68,10 +70,12 @@ export async function startTalk(task: Task, show: (talk?: Talk, message?: string
     language: 'en',
     problem: '',
     tab: tab?.document.body,
+    isOpen: false,
     take(part) {
       if (mic) mic.quiet = 0
       void take(part)
     },
+    onOpen: () => update({ isOpen: true }),
     stop: () => stop(),
   }
   function update(changes: Partial<Talk>) {
@@ -101,6 +105,8 @@ export async function startTalk(task: Task, show: (talk?: Talk, message?: string
     try {
       const form = new FormData()
       for (const [name, value] of Object.entries(part)) form.append(name, value)
+      // On an iPhone they are always here when they talk, never on the website.
+      form.append('is_open', String(tab !== null || (!!talk?.isOpen && !IS_IPHONE)))
       form.append('lines', JSON.stringify(lines))
       const response = await call('POST', `/tasks/${task.id}/talk`, form, signal)
       const answer: TalkReply = await response.json()
@@ -132,14 +138,15 @@ export async function startTalk(task: Task, show: (talk?: Talk, message?: string
 
   /** Turns the empty tab into the website, or closes it if there is none. */
   function goTo({ lookup }: Task) {
-    if (!tab || lookup?.question) return
+    if (lookup?.question) return update({ isOpen: false }) // if one is open, it was the wrong one
+    if (!tab) return
     const site = lookup?.sites?.[0]
     if (site) {
       tab.opener = null // it must not reach back into Saathi
       tab.location.replace(site.address)
     } else tab.close()
     tab = null
-    update({ tab: undefined })
+    update({ tab: undefined, isOpen: !!site })
   }
 
   if (mic) {

@@ -276,11 +276,13 @@ async def talk(
     sound: UploadFile | None = None,
     event: Annotated[Literal["start", "next", "quiet"] | None, Form()] = None,
     choice: Annotated[str | None, Form()] = None,
+    is_open: Annotated[bool, Form()] = False,
     lines: Annotated[Json[Annotated[list[guide.Line], Field(max_length=8)]], Form()] = [],
 ) -> TalkReply:
     """One turn of the live talk while someone does a task: something they said or tapped.
 
     A choice answers Saathi's question. Any name that is not in the list means theirs is not there.
+    is_open tells if the website comes up by itself, or if they have to tap a button for it.
     """
     task = read_task(owner, task_id)
     heard, said = "", guide.EVENTS[event or "start"]
@@ -327,7 +329,7 @@ async def talk(
     # Only their own words can move them on, end the talk, or say that the website is wrong.
     spoken = said == heard
     at = at_step(task)
-    turn = await guide.lead(task, language, said, lines, at, spoken)
+    turn = await guide.lead(task, language, said, lines, at, spoken, is_open)
     if spoken and turn.wrong_site and lookup:
         question, found = await sites.find(lookup.need, language, again=True)
         if question:
