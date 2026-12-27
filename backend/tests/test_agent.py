@@ -51,6 +51,18 @@ def test_bad_json_is_retried_once_with_the_error(client, sarvam_api):
     assert "at least 2 items" in sarvam_api.sent[1].content.decode()
 
 
+def test_plan_in_the_wrong_language_is_asked_for_again(client, sarvam_api):
+    english = {**PLAN, "title": "Pay electricity bill"}
+    answers = [answer(english), answer(PLAN)]
+    sarvam_api[CHAT] = lambda _: answers.pop(0)
+    assert say(client)["task"]["title"] == PLAN["title"]
+    assert "must be in Hindi" in sarvam_api.sent[1].content.decode()
+
+    # Better in English than not planned at all
+    answers = [answer(english), answer({"nonsense": True})]
+    assert say(client)["task"]["title"] == "Pay electricity bill"
+
+
 def test_chore_is_kept_as_a_note_when_planning_fails(client, sarvam_api):
     sarvam_api[CHAT] = answer({"nonsense": True})
     sarvam_api["/translate"] = {"translated_text": "नोट कर लिया"}

@@ -3,6 +3,7 @@
 import asyncio
 import calendar
 import logging
+import unicodedata
 from typing import Annotated, Literal, TypedDict
 
 from langgraph.graph import END, START, StateGraph
@@ -15,18 +16,19 @@ from dates import resolve_due, today
 
 log = logging.getLogger("uvicorn.error")
 
+# The name of each language, and of its script in Unicode
 LANGUAGES = {
-    "hi-IN": "Hindi",
-    "en-IN": "English",
-    "bn-IN": "Bengali",
-    "gu-IN": "Gujarati",
-    "kn-IN": "Kannada",
-    "ml-IN": "Malayalam",
-    "mr-IN": "Marathi",
-    "od-IN": "Odia",
-    "pa-IN": "Punjabi",
-    "ta-IN": "Tamil",
-    "te-IN": "Telugu",
+    "hi-IN": ("Hindi", "DEVANAGARI"),
+    "en-IN": ("English", "LATIN"),
+    "bn-IN": ("Bengali", "BENGALI"),
+    "gu-IN": ("Gujarati", "GUJARATI"),
+    "kn-IN": ("Kannada", "KANNADA"),
+    "ml-IN": ("Malayalam", "MALAYALAM"),
+    "mr-IN": ("Marathi", "DEVANAGARI"),
+    "od-IN": ("Odia", "ORIYA"),
+    "pa-IN": ("Punjabi", "GURMUKHI"),
+    "ta-IN": ("Tamil", "TAMIL"),
+    "te-IN": ("Telugu", "TELUGU"),
 }
 
 SYSTEM = """You are Saathi. Turn what the user said into one JSON plan.
@@ -84,6 +86,12 @@ class Plan(BaseModel):
                 raise ValueError("the draft is too long")
         return self
 
+    def is_in(self, script: str) -> bool:
+        parts = [self.reply]
+        if self.intent != "other":
+            parts += [self.title, *(step.text for step in self.steps)]
+        return all(any(unicodedata.name(c, "").startswith(script) for c in p) for p in parts)
+
 
 class State(TypedDict, total=False):
     owner: str
@@ -96,27 +104,33 @@ class State(TypedDict, total=False):
 
 
 async def understand(state: State) -> State:
-    language = LANGUAGES[state["language"]]
+    language, script = LANGUAGES[state["language"]]
     # Said again after the chore, or the plan often comes in the language the chore was spoken in.
     remind = f"(Write title, steps and reply in {language}. Write text_en in English.)"
     messages = [
         {"role": "system", "content": SYSTEM.format(language=language)},
         {"role": "user", "content": f"{state['text']}\n\n{remind}"},
     ]
+    planned = None
     for _ in range(2):
-        answer = ""
         try:
             answer = await sarvam.chat(messages, schema=Plan.model_json_schema())
-            return {"plan": Plan.model_validate_json(answer)}
-        except ValidationError as e:
-            log.warning("bad plan: %s", e)
-            messages += [
-                {"role": "assistant", "content": answer},
-                {"role": "user", "content": f"That JSON was wrong: {e}\nSend the corrected JSON."},
-            ]
         except sarvam.SarvamError as e:
             log.warning("planning failed: %s", e)
-    return {"plan": None}
+            continue
+        try:
+            planned = Plan.model_validate_json(answer)
+            if planned.is_in(script):
+                break
+            problem = f"title, steps and reply must be in {language}"
+        except ValidationError as e:
+            problem = e
+        log.warning("bad plan: %s", problem)
+        messages += [
+            {"role": "assistant", "content": answer},
+            {"role": "user", "content": f"That JSON was wrong: {problem}\nSend the corrected JSON."},
+        ]
+    return {"plan": planned}
 
 
 async def plan(state: State) -> State:
