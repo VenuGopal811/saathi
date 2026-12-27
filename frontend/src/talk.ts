@@ -67,7 +67,10 @@ export async function startTalk(task: Task, show: (talk?: Talk, message?: string
     language: 'en',
     problem: '',
     tab: tab?.document.body,
-    take: (part) => void take(part),
+    take(part) {
+      if (mic) mic.quiet = 0
+      void take(part)
+    },
     stop: () => stop(),
   }
   function update(changes: Partial<Talk>) {

@@ -33,7 +33,7 @@ with open(Path(__file__).with_name("sites.csv"), encoding="utf-8", newline="") a
 # The kinds in sites.csv that people have one of: when it is needed, how to ask which one, and the
 # site for someone whose own is not in the list.
 KINDS = {
-    "bank": ("account, card or loan at a bank", "Which bank is it?", ""),
+    "bank": ("account, card or loan at a bank", "Which bank do you use for this?", ""),
     "electricity": (
         "electricity bill, power cut, new meter",
         "Which company sends your electricity bill?",
@@ -42,7 +42,7 @@ KINDS = {
     "gas": ("gas cylinder, piped gas", "Which company is your gas from?", "Bharat Connect"),
     "water": (
         "water bill, no water, new water connection",
-        "Which city's water board is it?",
+        "Which city do you live in?",
         "Bharat Connect",
     ),
     "phone": (
@@ -53,7 +53,7 @@ KINDS = {
     "tv": ("TV recharge or problem", "Which company is your TV connection from?", "Bharat Connect"),
     "insurance": (
         "premium or claim for insurance they already have",
-        "Which insurance company is it?",
+        "Which company is your insurance from?",
         "Bharat Connect",
     ),
     "city": (

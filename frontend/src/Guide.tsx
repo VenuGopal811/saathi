@@ -55,7 +55,7 @@ export default function Guide(talk: Talk) {
         </p>
       )}
       <div className="actions">
-        {!small && !lookup?.question && site && (
+        {!lookup?.question && site && (
           <a href={site.address} target="_blank" rel="noreferrer">
             Open {site.name}
           </a>
