@@ -9,14 +9,14 @@ from fastapi import Depends, FastAPI, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, Json
-from sqlmodel import Session, col, select
+from sqlmodel import Session
 
 import accounts
 import db
 import guide
 import sarvam
 import sites
-from agent import agent, say, write_draft
+from agent import agent, say, whats_left, write_draft
 from bill import read_bill
 from sarvam import SarvamError
 
@@ -216,17 +216,13 @@ async def redo_draft(owner: Owner, body: DraftRequest) -> db.Draft:
 
 @app.get("/tasks")
 def list_tasks(owner: Owner) -> list[db.TaskOut]:
-    with Session(db.engine) as session:
-        tasks = session.exec(
-            select(db.Task)
-            .where(db.Task.owner == owner)
-            .order_by(
-                col(db.Task.status).desc(),  # pending before done
-                col(db.Task.due_date).asc().nulls_last(),
-                col(db.Task.id).desc(),
-            )
-        )
-        return [db.TaskOut.model_validate(task) for task in tasks]
+    return db.tasks_of(owner)
+
+
+@app.get("/today")
+async def read_out(owner: Owner, language: Language) -> AgentReply:
+    """What is left to do, in about 20 seconds of speech."""
+    return agent_reply(owner, await whats_left(owner, language), language, None)
 
 
 @app.patch("/tasks/{task_id}")

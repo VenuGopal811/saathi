@@ -2,7 +2,7 @@ import os
 from datetime import UTC, date, datetime
 from pathlib import Path
 
-from sqlmodel import JSON, Field, Relationship, SQLModel, create_engine
+from sqlmodel import JSON, Field, Relationship, Session, SQLModel, col, create_engine, select
 
 # Online, Railway names the disk that survives restarts. Elsewhere the file sits next to the code.
 folder = Path(os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", Path(__file__).parent))
@@ -90,7 +90,9 @@ class Draft(SQLModel, table=True):
     kind: str
     lang: str
     script: str = "native"
-    text_en: str  # what Sarvam 105B wrote, kept so the draft can be redone in another script
+    # What Sarvam 105B wrote, kept so the draft can be redone in another script. A chat message has
+    # two lines above it with what the user calls the person: "दादी" and "Dadi".
+    text_en: str
     body: str
 
 
@@ -110,6 +112,14 @@ class TaskOut(TaskFields):
     doc: DocFields | None
     draft: Draft | None
     lookup: Lookup | None
+
+
+def tasks_of(owner: str) -> list[TaskOut]:
+    """The pending ones first, and of those, the ones due soonest."""
+    mine = select(Task).where(Task.owner == owner)
+    order = col(Task.status).desc(), col(Task.due_date).asc().nulls_last(), col(Task.id).desc()
+    with Session(engine) as session:
+        return [TaskOut.model_validate(task) for task in session.exec(mine.order_by(*order))]
 
 
 def create_tables() -> None:

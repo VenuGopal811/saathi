@@ -3,7 +3,7 @@ import json
 import httpx
 import pytest
 from conftest import log_in
-from test_agent import CHAT, PLAN, answer, say
+from test_agent import CHAT, LETTER, PLAN, answer, say
 from test_doc import PHOTO, fake_vision
 
 import sites
@@ -105,12 +105,19 @@ def test_a_photographed_bill_names_the_company(client, sarvam_api, add):
     assert (lookup["question"], lookup["sites"][0]["name"]) == (None, "BESCOM (Bengaluru)")
 
 
-def test_a_message_to_family_is_never_looked_up(client, sarvam_api, add):
-    draft = {"kind": "casual", "text_en": ["Happy birthday!"]}
+def test_only_letters_to_companies_and_the_government_are_looked_up(client, sarvam_api, add):
     sarvam_api["/translate"] = {"translated_text": "जन्मदिन मुबारक!"}
-    task = add("birthday wish for Ravi", intent="draft_message", draft=draft)
-    assert task["lookup"] is None
-    assert client.post(f"/tasks/{task['id']}/sites").status_code == 404
+
+    def write(kind, text, lookup):
+        draft = {**LETTER, "kind": kind, "text_en": [text]}
+        return add(lookup, intent="draft_message", draft=draft)
+
+    wish = write("casual", "Happy birthday!", "birthday wish for Ravi")
+    assert wish["lookup"] is None
+    assert client.post(f"/tasks/{wish['id']}/sites").status_code == 404
+    letter = write("formal", "Dear Society Members,", "complain about water supply")
+    assert letter["lookup"] is None
+    assert write("formal", "Dear Sir,", "complain about power cut")["lookup"]["need"]
 
 
 def test_words_are_enough_when_no_free_model_answers(client, sarvam_api, add):

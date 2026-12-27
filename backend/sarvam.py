@@ -269,9 +269,11 @@ async def _translate(model: str, text: str, target: str, source: str, **options)
 async def mayura(text: str, target: str, source: str = "auto", script: str = "native") -> str:
     """Mayura, in a colloquial tone. The 11 languages in VOICES, up to 1,000 characters."""
     output_script = "roman" if script == "roman" else "fully-native"
-    return await _translate(
+    result = await _translate(
         "mayura:v1", text, target, source, mode="classic-colloquial", output_script=output_script
     )
+    # In Roman script it once wrote "bahut" 90 times in a row.
+    return re.sub(r"\b(\w+)( \1\b){4,}", r"\1", result)
 
 
 async def sarvam_translate(text: str, target: str, source: str) -> str:

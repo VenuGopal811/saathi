@@ -139,16 +139,21 @@ export default function Home(props: Props) {
       await show(call('POST', '/agent', { text: heard.transcript }))
     })
 
-  const sendPhoto = (photo: File, task?: Task) =>
+  function sendPhoto(photo: File, task?: Task) {
+    const form = new FormData()
+    form.append('photo', photo)
+    if (task) form.append('task_id', String(task.id))
+    void ask(() => call('POST', '/doc', form))
+  }
+
+  /** For what they tap instead of saying. */
+  const ask = (request: () => Promise<Response>) =>
     attempt(async () => {
       hush()
       setStatus('working')
-      const form = new FormData()
-      form.append('photo', photo)
-      if (task) form.append('task_id', String(task.id))
       setTranscript('')
       setReply(null)
-      await show(call('POST', '/doc', form))
+      await show(request())
     })
 
   async function show(request: Promise<Response>) {
@@ -269,6 +274,11 @@ export default function Home(props: Props) {
               <button disabled={busy} onClick={() => camera.current!.click()}>
                 Photograph a bill
               </button>
+              {tasks.some((task) => task.status === 'pending') && (
+                <button disabled={busy} onClick={() => ask(() => call('GET', '/today'))}>
+                  Hear what is left
+                </button>
+              )}
             </div>
             <input
               ref={camera}
@@ -279,7 +289,7 @@ export default function Home(props: Props) {
               onChange={(event) => {
                 const photo = event.target.files?.[0]
                 event.target.value = ''
-                if (photo) void sendPhoto(photo)
+                if (photo) sendPhoto(photo)
               }}
             />
           </section>

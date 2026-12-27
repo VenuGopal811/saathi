@@ -21,6 +21,7 @@ PLAN = {
     "noted": "ठीक है, लिख लिया।",
     "answer": None,
 }
+LETTER = {"kind": "formal", "to": None, "to_en": None, "text_en": ["Dear Sir"]}
 
 
 def answer(plan) -> dict:
@@ -56,10 +57,16 @@ def test_a_day_they_did_not_name_is_left_out(client, sarvam_api):
     sarvam_api[CHAT] = answer({**made_up, "day_said": "कल तक"})
     assert say(client)["task"]["due_date"] == str(today() + timedelta(days=1))
 
-    letter = {"intent": "draft_message", "draft": {"kind": "formal", "text_en": ["Dear Sir"]}}
+    letter = {"intent": "draft_message", "draft": LETTER}
     sarvam_api["/translate"] = {"translated_text": "छुट्टी"}
-    sarvam_api[CHAT] = answer({**PLAN, **letter, "day_said": "2 din", "due": "in 2 days"})
-    assert say(client, "2 din ki chutti ke liye mail likho")["task"]["due_date"] is None
+    for text, days, due in (
+        ("2 din ki chutti ke liye mail likho", "2 din", "in 2 days"),
+        ("तीन दिन से बिजली नहीं है, शिकायत लिखो", "तीन दिन से", "3rd"),
+    ):
+        sarvam_api[CHAT] = answer({**PLAN, **letter, "day_said": days, "due": due})
+        assert say(client, text)["task"]["due_date"] is None
+    sarvam_api[CHAT] = answer({**PLAN, **letter, "day_said": "5 तारीख", "due": "5th"})
+    assert say(client, "5 तारीख को चाचा को बधाई देनी है")["task"]["due_date"]
 
 
 def test_bad_json_is_retried_once_with_the_error(client, sarvam_api):
@@ -103,6 +110,29 @@ def test_small_talk_makes_no_task(client, sarvam_api):
     sarvam_api[CHAT] = answer({**PLAN, **chat})
     assert say(client, "kaise ho")["task"] is None
     assert client.get("/tasks").json() == []
+
+
+def test_a_chore_can_be_done_by_voice(client, sarvam_api):
+    sarvam_api[CHAT] = answer({**PLAN, "title": "पासपोर्ट बनवाना", "day_said": None, "due": None})
+    other = say(client, "passport banwana hai")["task"]
+    sarvam_api[CHAT] = answer(PLAN)
+    bill = say(client)["task"]
+
+    def reports(chore, reply):
+        said = {**PLAN, "intent": "complete_task", "first_step": "null", "noted": None}
+        answers = [answer(said), answer({"chore": chore, "reply": reply})]
+        sarvam_api[CHAT] = lambda _: answers.pop(0)
+
+    sarvam_api["/translate"] = {"translated_text": "वाह! यह सूची में नहीं था।"}
+    reports("another chore", "वाह!")
+    result = say(client, "kapde dho liye")
+    assert (result["reply"], result["task"]) == ("वाह! यह सूची में नहीं था।", None)
+    assert [task["status"] for task in client.get("/tasks").json()] == ["pending", "pending"]
+
+    reports(bill["title"], "वाह! बिल भर गया।")
+    result = say(client, "bill bhar diya")
+    assert (result["reply"], result["task"]) == ("वाह! बिल भर गया।", {**bill, "status": "done"})
+    assert client.get("/tasks").json() == [other, result["task"]]
 
 
 def test_saathi_never_says_noted_without_saving(client, sarvam_api):

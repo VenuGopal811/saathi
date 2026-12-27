@@ -34,6 +34,16 @@ def today() -> date:
     return datetime.now(IST).date()
 
 
+def in_words(day: date, today: date) -> str:
+    """For the model, so that it never has to work out a day."""
+    days = (day - today).days
+    if days < 0:
+        return "was due yesterday" if days == -1 else f"was due {-days} days ago"
+    if days < 2:
+        return ("due today", "due tomorrow")[days]
+    return f"due on {day:%A}" if days < 7 else f"due on {day.day} {day:%B}"
+
+
 def _date(year: int, month: int, day: int) -> date | None:
     try:
         return date(year, month, day)

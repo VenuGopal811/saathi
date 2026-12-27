@@ -20,6 +20,9 @@ Demo video: coming on Dec 29.
   and marks what you should check.
 - **Get the words written.** Ask for a birthday wish or a complaint to the housing society. Saathi
   drafts it in your language, ready to hear, copy or share.
+- **Hear what is left.** Tap the button or ask "aaj kya karna hai?". In about 20 seconds Saathi tells
+  you what is due, the most urgent chore first, and the one small step to do now.
+- **Tick it off by voice.** Say "bijli ka bill bhar diya" and that chore is marked done.
 
 Saathi never sends, pays or books anything. The last step is always yours.
 
@@ -33,7 +36,7 @@ Marathi, Odia, Punjabi, Tamil or Telugu. You can change it at the top of the pag
 |---|---|
 | Hear the user | Saaras v4, code-mixed mode |
 | Understand and plan | Sarvam 105B, JSON output |
-| Talk live while you do a task | Sarvam 105B Conversations, JSON output |
+| Talk live, sum up what is left, tick off chores | Sarvam 105B Conversations, JSON output |
 | Read a bill | Sarvam Vision |
 | Write casual messages | Mayura |
 | Write formal letters | Sarvam Translate |

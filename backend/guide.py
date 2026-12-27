@@ -1,16 +1,12 @@
 """What Saathi says in the live talk while someone does a chore. Nothing said in it is saved."""
 
-import logging
 import re
 from typing import Literal
 
-from pydantic import BaseModel, Field, ValidationError, create_model
+from pydantic import BaseModel, Field
 
 import db
-import sarvam
-from agent import LANGUAGES, is_in
-
-log = logging.getLogger("uvicorn.error")
+from agent import LANGUAGES, converse
 
 SYSTEM = """You are Saathi, a patient woman on a live voice call with a friend who is doing this chore: {title}
 Speak {language} in its own script, in simple everyday words, whatever language they speak. It is read out loud, so say one or two short sentences, without lists, symbols or web addresses.
@@ -112,27 +108,6 @@ async def think(
     remind: str = "",
     **decides,
 ) -> BaseModel:
-    name, script = LANGUAGES[language]
-    # What decides comes before the reply, so that the reply fits it.
-    shape = create_model("Turn", later=(bool, ...), **decides, reply=(str, ...))
-    messages = [
-        {"role": "system", "content": SYSTEM.format(title=task.title, language=name) + rules},
-        *(line.model_dump() for line in lines),
-        {"role": "user", "content": f"{said}\n\n(Write reply in {name}.{remind})"},
-    ]
-    turn = None
-    for _ in range(2):
-        sent = await sarvam.chat(
-            messages, shape.model_json_schema(), 500, "sarvam-105b-conversations"
-        )
-        try:
-            turn = shape.model_validate_json(sent)
-        except ValidationError as e:
-            log.warning("bad turn in a talk: %s", [error["type"] for error in e.errors()])
-            continue
-        if is_in(script, turn.reply):
-            break
-        log.warning("a turn in a talk was not in %s", name)
-    if not turn:
-        raise sarvam.SarvamError("Saathi lost the thread. Please say that again.")
-    return turn
+    rules = SYSTEM.format(title=task.title, language=LANGUAGES[language][0]) + rules
+    lines = [line.model_dump() for line in lines]
+    return await converse(rules, said, language, lines, remind, later=(bool, ...), **decides)

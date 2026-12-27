@@ -7,7 +7,7 @@ from conftest import log_in
 from tests.test_agent import CHAT, PLAN, answer, say
 
 PHOTO = {"photo": ("bill.png", b"png", "image/png")}
-DRAFT = {"kind": "casual", "text_en": ["Happy birthday, uncle!"]}
+DRAFT = {"kind": "casual", "to": "चाचा", "to_en": "Chacha", "text_en": "Happy birthday!"}
 
 
 @pytest.mark.parametrize(
@@ -22,7 +22,7 @@ DRAFT = {"kind": "casual", "text_en": ["Happy birthday, uncle!"]}
 )
 def test_strangers_cannot_see_or_change_a_task(client, sarvam_api, method, url, body):
     sarvam_api[CHAT] = answer({**PLAN, "intent": "draft_message", "draft": DRAFT})
-    sarvam_api["/translate"] = {"translated_text": "जन्मदिन मुबारक हो, चाचा!"}
+    sarvam_api["/translate"] = {"translated_text": "जन्मदिन मुबारक हो!"}
     mine = say(client)["task"]
     assert (mine["id"], mine["steps"][0]["id"], mine["draft"]["id"]) == (1, 1, 1)
     calls = len(sarvam_api.sent)

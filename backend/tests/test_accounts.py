@@ -9,6 +9,7 @@ from main import app
 
 ASHA = {"email": "Asha@Example.com", "password": "ek do teen"}
 OPEN = {"/usage", "/account/signup", "/account/login", "/account/logout", "/account/google"}
+OPEN |= {"/calendar/{key}.ics"}  # the key cannot be guessed, and only the owner is given it
 
 
 def bearer(response) -> dict[str, str]:

@@ -43,6 +43,7 @@ def test_photo_alone_makes_a_task(client, sarvam_api):
     sarvam_api[CHAT] = answer({**PLAN, "due": None})
     task = client.post("/doc", files=PHOTO).json()["task"]
     assert (task["source"], task["due_date"]) == ("doc", "2027-01-05")
+    assert task["steps"][0]["text"] == "पढ़ लिया"  # not to find the bill, which is in the photo
     assert task["doc"]["amount"] == 1240
     # The planner got the bill in the user's language, or it would answer in English.
     chat = next(request for request in sarvam_api.sent if request.url.path == CHAT)
