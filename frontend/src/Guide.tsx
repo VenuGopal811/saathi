@@ -67,7 +67,7 @@ export default function Guide(talk: Talk) {
             Open {site.name}
           </a>
         )}
-        {!lookup?.question && (
+        {!lookup?.question && at >= 0 && (
           <button
             className={site && !isOpen ? '' : 'start'}
             onClick={() => take({ event: 'next' })}
