@@ -92,3 +92,37 @@ def resolve_due(phrase: str | None, today: date) -> date | None:
         if found and found >= today and month in (None, found.month):
             return found
     return None
+
+
+# Hindi has one word for yesterday and tomorrow, so the verb after it has to tell them apart.
+END = r"(?![^\s,.!?।])"  # of a word
+AHEAD = rf" (?:है|हैं|हूँ|हूं|\S*(?:गा|गी|गे)){END}"
+WAS = rf" (?:था|थी|थीं|थे){END}"
+OVER = (
+    r" (?:गया|गए|गई|गईं|गयी|पाया|पाए|पाई|पायी|सका|सके|सकी|हुआ|हुई|आया|आई|किया|दिया|दी"
+    r"|(?<!पता )नहीं (?!रह)\S*(?:[^\sनतग][ाी]|ई))"
+)
+
+
+def settle_kal(text: str, today: date) -> str:
+    """Leaves out a कल or परसों that is over. If the chore was due that day, puts in the date."""
+    text = " ".join(text.split())
+
+    def settle(kal: re.Match) -> str:
+        said = re.match(rf".*?(?:{AHEAD}|(?=[,.!?।]|$))", text[kal.end() :])[0]
+        if said in ("", " तक"):  # "बिल भरना था कल"
+            said = re.split(rf"[,.!?।]|{AHEAD}", text[: kal.start()].rstrip())[-1]
+        if said.startswith((" का ", " की ", " के ")):  # "कल की ticket मिली" can be either day
+            return kal[0]
+        if re.search(rf"(?:ना|नी|ने)(?: चाहिए)?{WAS}", said):  # "भरना था"
+            # It is also a polite way to ask for something tomorrow, unless it went wrong.
+            missed = re.search(OVER + END, text)
+            return str(today - timedelta(days=DAYS[kal[0]])) if missed else kal[0]
+        is_over = (
+            rf"(?<!चाहिए){WAS}"  # "बुखार था", but "छुट्टी चाहिए थी" is about tomorrow
+            rf"|^(?! तक ).*{OVER}(?=$| (?:और|लेकिन|मगर|पर|इसलिए|क्योंकि) )"  # "नहीं आ पाई"
+            rf"|^ (?:रात |शाम )?से (?=.*नहीं ).* रह[ाीे]{END}"  # "से पानी नहीं आ रहा"
+        )
+        return "" if re.search(is_over, said) else kal[0]
+
+    return re.sub(rf"(?<!\S)(?:कल|परसों?){END}", settle, text)

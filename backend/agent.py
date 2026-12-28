@@ -24,7 +24,7 @@ from sqlmodel import Session
 import db
 import sarvam
 import sites
-from dates import in_words, resolve_due, today
+from dates import in_words, resolve_due, settle_kal, today
 
 log = logging.getLogger("uvicorn.error")
 
@@ -118,7 +118,7 @@ type Text = Annotated[str, AfterValidator(one_line)]  # what the user reads
 
 def is_said(words: str, text: str) -> bool:
     words, text = (" ".join(part.lower().split()) for part in (words, text))
-    return words in text
+    return f" {words}" in f" {text}"  # or कल is found in निकल
 
 
 # Without the pattern a draft is often in the user's language, and then it is not translated.
@@ -319,13 +319,15 @@ async def plan(state: State) -> State:
         )
     elif steps and state["source"] == "doc":  # the model tells them to find the bill first
         steps[0] = await sites.in_language(CHECK_BILL, state["language"])
+    said = settle_kal(state["text"], today())
+    due = resolve_due(planned.due_phrase(said) if planned else said, today())
+    if is_draft and due and due < today():
+        due = None  # the message is about that day
     task = db.Task(
         owner=state["owner"],
         title=planned.title if planned else state["text"],
         title_lang=state["language"],
-        due_date=resolve_due(
-            planned.due_phrase(state["text"]) if planned else state["text"], today()
-        ),
+        due_date=due,
         category=planned.category if planned else "note",
         source=state["source"],
         steps=[

@@ -69,6 +69,19 @@ def test_a_day_they_did_not_name_is_left_out(client, sarvam_api):
     assert say(client, "5 तारीख को चाचा को बधाई देनी है")["task"]["due_date"]
 
 
+def test_kal_that_is_over_is_not_tomorrow(client, sarvam_api):
+    plan = {**PLAN, "day_said": "कल", "due": "tomorrow"}
+    sarvam_api[CHAT] = answer(plan)
+    due = say(client, "कल gas book करनी थी, दिमाग से निकल गया")["task"]["due_date"]
+    assert due == str(today() - timedelta(days=1))
+
+    # A message about that day is not due on it.
+    sarvam_api[CHAT] = answer({**plan, "intent": "draft_message", "draft": LETTER})
+    sarvam_api["/translate"] = {"translated_text": "माफ़ी"}
+    text = "कल meeting में जाना था, नहीं जा पाई, sorry mail लिख दो"
+    assert say(client, text)["task"]["due_date"] is None
+
+
 def test_bad_json_is_retried_once_with_the_error(client, sarvam_api):
     answers = [answer({**PLAN, "steps": []}), answer(PLAN)]
     sarvam_api[CHAT] = lambda _: answers.pop(0)

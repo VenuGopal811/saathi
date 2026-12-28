@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from dates import in_words, resolve_due
+from dates import in_words, resolve_due, settle_kal
 
 SATURDAY = date(2026, 12, 26)
 
@@ -53,3 +53,27 @@ def test_in_words():
     ]
     assert in_words(date(2027, 1, 1), SATURDAY) == "due on Friday"
     assert in_words(date(2027, 1, 2), SATURDAY) == "due on 2 January"
+
+
+@pytest.mark.parametrize(
+    ("said", "expected"),
+    [
+        ("कल तक बिल भरना है, पिछली बार रह गया था", date(2026, 12, 27)),
+        ("कल डॉक्टर के पास जाऊँगी, पिछली बार नहीं जा पाई", date(2026, 12, 27)),
+        ("कल तक नहीं भरा तो line कट जाएगी", date(2026, 12, 27)),
+        ("कल school में meeting रखी गई है, leave लेनी है", date(2026, 12, 27)),
+        ("कल की ticket नहीं मिली, hotel book करना है", date(2026, 12, 27)),
+        ("कल गया जाना है, दी को भी बताना है", date(2026, 12, 27)),  # a town and a sister
+        ("मुझे कल छुट्टी चाहिए थी", date(2026, 12, 27)),
+        ("मुझे कल तक ticket book करनी थी, पता नहीं कैसे करते हैं", date(2026, 12, 27)),
+        ("कल बिल भरना था, रह गया", date(2026, 12, 25)),
+        ("मैं भूल गई, बिल भरना था कल।", date(2026, 12, 25)),
+        ("परसों fees भरनी चाहिए थी, नहीं भरी", date(2026, 12, 24)),
+        ("दोस्त को sorry बोलना है, कल पार्टी में नहीं आ पाई", None),
+        ("कल बुखार था इसलिए office नहीं गई, mail लिखना है", None),
+        ("कल रात से पानी नहीं आ रहा है, शिकायत करनी है", None),
+        ("दवाई लानी है, खत्म हो गई कल", None),
+    ],
+)
+def test_kal_is_yesterday_or_tomorrow(said, expected):
+    assert resolve_due(settle_kal(said, SATURDAY), SATURDAY) == expected
