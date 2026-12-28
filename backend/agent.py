@@ -63,8 +63,8 @@ Send compact JSON on a single line, with no blanks between the parts.
 Write title, first_step, opening, steps, noted and answer in {language}, in its own script, in simple everyday words, whatever language the user speaks.
 title: the chore in a few words. Add no detail they did not give. null only if there is nothing they want done, like a greeting or a question about you.
 intent: draft_message if they want words written for a person, a company or an office, like a wish, a message, a complaint or a letter. add_task for anything else they want done, like paying, booking, calling someone or getting a paper made. complete_task if they tell you that they did a chore, like "I paid the bill" or "I called my mother". Something that ran out, broke, expired or got lost is a chore to do, so add_task. list_today if they ask what they have to do or which chores are left. other only if title is null.
-day_said: their own words for the day it is due, copied exactly. null if they named no day. How long something lasts, like 2 days of leave, or a day in the past is not when it is due.
-due: that day, as one of: today, tomorrow, day after tomorrow, an English weekday name, "in N days", "5th", "5 January", end of month. Translate the day to English. null if day_said is null. Never work out a date yourself. In Hindi, kal is tomorrow and parso is day after tomorrow.
+day_said: their own words for the day it is due, copied exactly. null if they named no day. How long something lasts, like 2 days of leave, is not when it is due.
+due: that day, as one of: today, tomorrow, day after tomorrow, yesterday, day before yesterday, an English weekday name, "in N days", "5th", "5 January", end of month. Translate the day to English. null if day_said is null. Never work out a date yourself. In Hindi, kal is tomorrow in "kal bharna hai", and yesterday in "kal bharna tha", "kal toot gaya" and "kal se nahin aaya". parso goes the same way. Punjabi, Bengali, Gujarati and Odia also have one word for both.
 first_step: one tiny thing to do at home first, in under 2 minutes, like finding an old bill for its number or taking out the old passport.
 opening: the step after that, which is opening the right website or app, or getting to the right place. It must not come again in steps.
 steps: 1 to 3 more tiny steps after opening, in order, like typing in the number from the bill, and then paying. null only if there is no chore to do.
@@ -87,8 +87,10 @@ CHECK_BILL = "Check the amount and the last date on the bill."
 
 
 # Steers the model to labels dates.py knows. Not checked here, so an odd label costs only the date.
+# "yesterday" gives no date. Without that word, the model calls the day today or tomorrow.
 DUE = (
-    "^(today|tomorrow|day after tomorrow|(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day"
+    "^(yesterday|day before yesterday"
+    "|today|tomorrow|day after tomorrow|(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day"
     "|in [0-9]{1,3} (days|weeks)|[0-9]{1,2}(st|nd|rd|th)|end of month"
     f"|[0-9]{{1,2}} ({'|'.join(calendar.month_name[1:])}))$"
 )
@@ -245,7 +247,10 @@ class Plan(BaseModel):
         is_length = due.startswith("in ") or (due[:1].isdigit() and COUNT_OF_DAYS.search(day_said))
         if not day_said or (self.intent == "draft_message" and is_length):
             return None
-        return self.due if is_said(day_said, text) else text
+        if not is_said(day_said, text):
+            return text
+        # settle_kal took out the Hindi days that are over, so one that is left is still to come.
+        return day_said if re.search(r"(?<!\S)(कल|परसो)", day_said) else self.due
 
     def need(self, text: str) -> str:
         """What OpenRouter may know about the chore. Nothing about messages to people they know."""

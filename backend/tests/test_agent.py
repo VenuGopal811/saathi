@@ -81,6 +81,14 @@ def test_kal_that_is_over_is_not_tomorrow(client, sarvam_api):
     text = "कल meeting में जाना था, नहीं जा पाई, sorry mail लिख दो"
     assert say(client, text)["task"]["due_date"] is None
 
+    # In Hindi the verb decides, whatever the model calls that day.
+    sarvam_api[CHAT] = answer({**plan, "due": "yesterday"})
+    due = say(client, "बिजली का बिल कल भरना है")["task"]["due_date"]
+    assert due == str(today() + timedelta(days=1))
+    # In the other languages only the model can tell, and what it calls yesterday gets no date.
+    sarvam_api[CHAT] = answer({**plan, "day_said": "কাল", "due": "yesterday"})
+    assert say(client, "কাল বিল দেওয়ার কথা ছিল, ভুলে গেছি")["task"]["due_date"] is None
+
 
 def test_bad_json_is_retried_once_with_the_error(client, sarvam_api):
     answers = [answer({**PLAN, "steps": []}), answer(PLAN)]

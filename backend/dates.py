@@ -115,6 +115,8 @@ def settle_kal(text: str, today: date) -> str:
         if said.startswith((" का ", " की ", " के ")):  # "कल की ticket मिली" can be either day
             return kal[0]
         if re.search(rf"(?:ना|नी|ने)(?: चाहिए)?{WAS}", said):  # "भरना था"
+            if re.search(rf"(?<!\S)आज{END}", text):  # "कल भरना था, आज भरना है"
+                return ""
             # It is also a polite way to ask for something tomorrow, unless it went wrong.
             missed = re.search(OVER + END, text)
             return str(today - timedelta(days=DAYS[kal[0]])) if missed else kal[0]
