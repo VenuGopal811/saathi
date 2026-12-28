@@ -5,6 +5,9 @@ your own Indian language.
 
 Built for the Sarvam Year-End Hackathon, track "Resolution: Stop Procrastinating".
 
+**Try it:** https://saathi-blue-delta.vercel.app, on a computer or a phone. Log in, pick your language
+and say a chore.
+
 Demo video: coming on Dec 29.
 
 ## What it does
