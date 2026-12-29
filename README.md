@@ -8,7 +8,7 @@ Built for the Sarvam Year-End Hackathon, track "Resolution: Stop Procrastinating
 **Try it:** https://saathi-blue-delta.vercel.app, on a computer or a phone. Tap "Try it as a guest",
 pick your language and say a chore. No account is needed.
 
-Demo video: coming on Dec 29.
+Demo video, 1 minute 47 seconds: https://youtu.be/ozKzh492QZc
 
 ![Saathi on a phone, in three screens. A chore said in Hindi, with Saathi's answer. Its small steps, with a Start now button. The live talk that leads to the Passport Seva website.](screenshot.png)
 
