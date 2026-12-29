@@ -77,6 +77,13 @@ def test_a_common_chore_opens_its_very_page(client, sarvam_api, add):
     assert "Select District" in told[0]
 
 
+def test_a_company_said_by_its_very_name_needs_no_model():
+    names = [name for name, site in sites.SITES.items() if site["kind"] == "electricity"]
+    assert sites.named("UPPCL.", names) == sites.named("यूपीपीसीएल", names) == "UPPCL (Uttar Pradesh)"
+    assert sites.named("upcl", names) == "UPCL (Uttarakhand)"
+    assert sites.named("not uppcl", names) is None
+
+
 def test_a_chore_gets_its_website(client, sarvam_api, add):
     sarvam_api[ROUTER] = finds("Passport Seva", "Made Up Site", nearby="photo studio")
     lookup = look_up(client, add("renew passport"))

@@ -199,6 +199,13 @@ async def settle(need: str, language: str, company: str = "") -> list[Site]:
     ]
 
 
+def named(heard: str, names: list[str]) -> str | None:
+    """The one in the list they said and nothing else. The model mixes up UPPCL and UPCL."""
+    said = heard.lower().strip(" .,!?।")
+    found = [name for name in names if said in SITES[name]["said"].split("|")]
+    return found[0] if len(found) == 1 else None
+
+
 def page_for(site: Site, need: str) -> str:
     """Home pages are crowded, so go straight to the page for the chore where one is known."""
     for address, page in PAGES.items():

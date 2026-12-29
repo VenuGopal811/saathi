@@ -317,7 +317,7 @@ async def talk(
             return answer("")
 
     if names:
-        if heard:
+        if heard and not (choice := sites.named(heard, names)):
             turn = await guide.pick(task, language, heard, lines)
             if turn.later or turn.choice == "unclear":
                 return answer(turn.reply, turn.later)
