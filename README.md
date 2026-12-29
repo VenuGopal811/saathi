@@ -10,6 +10,8 @@ and say a chore.
 
 Demo video: coming on Dec 29.
 
+![Saathi on a phone, in three screens. A chore said in Hindi, with Saathi's answer. Its small steps, with a Start now button. The live talk that leads to the Passport Seva website.](screenshot.png)
+
 ## What it does
 
 - **Say a chore.** Hold the mic and say "kal bijli ka bill bharna hai". Saathi notes the task with
