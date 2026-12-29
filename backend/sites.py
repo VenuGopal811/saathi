@@ -27,8 +27,15 @@ type Site = dict[str, str]
 # Free ones. When the first is busy, OpenRouter tries the next.
 MODELS = ["nvidia/nemotron-3.5-super-vl:free", "particle-ai/particle-1:free", "openrouter/free"]
 
-with open(Path(__file__).with_name("sites.csv"), encoding="utf-8", newline="") as file:
-    SITES = {site["name"]: site for site in csv.DictReader(file)}
+
+def read(name: str, key: str) -> dict[str, dict[str, str]]:
+    with open(Path(__file__).with_name(name), encoding="utf-8", newline="") as file:
+        return {row[key]: row for row in csv.DictReader(file)}
+
+
+SITES = read("sites.csv", "name")
+# The very page for a common chore, by its address, and what someone sees there.
+PAGES = read("pages.csv", "address")
 
 # The kinds in sites.csv that people have one of: when it is needed, how to ask which one, and the
 # site for someone whose own is not in the list.
@@ -186,7 +193,18 @@ async def settle(need: str, language: str, company: str = "") -> list[Site]:
             }
         )
     lines = await asyncio.gather(*(in_language(site["what"], language) for site in found))
-    return [{**tell(site), "what": line} for site, line in zip(found, lines, strict=True)]
+    return [
+        {**tell(site), "what": line, "address": page_for(site, need)}
+        for site, line in zip(found, lines, strict=True)
+    ]
+
+
+def page_for(site: Site, need: str) -> str:
+    """Home pages are crowded, so go straight to the page for the chore where one is known."""
+    for address, page in PAGES.items():
+        if page["name"] == site["name"] and re.search(page["need"], need):
+            return address
+    return site["address"]
 
 
 def tell(site: Site) -> Site:

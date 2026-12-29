@@ -50,6 +50,33 @@ def test_the_list_of_sites_is_sound():
     assert all(instead in ("", *sites.GENERAL) for _, _, instead in sites.KINDS.values())
 
 
+def test_the_list_of_pages_is_sound():
+    for page in sites.PAGES.values():
+        assert (
+            page["name"] in sites.SITES and page["address"].startswith("https://") and page["see"]
+        )
+
+
+def test_a_common_chore_opens_its_very_page(client, sarvam_api, add):
+    """And Saathi knows what is on it."""
+    sarvam_api[ROUTER] = finds(company="electricity")
+    home, pay = sites.SITES["UPPCL (Uttar Pradesh)"]["address"], "wss/pay_bill_home"
+    assert look_up(client, add("complain about uppcl meter"))["sites"][0]["address"] == home
+    task = add("pay uppcl electricity bill")
+    assert look_up(client, task)["sites"][0]["address"].endswith(pay)
+
+    told = []
+
+    def lead(request):
+        told.append(json.loads(request.content)["messages"][0]["content"])
+        return answer({"now": 1, "later": False, "wrong_site": False, "reply": "ठीक है।"})
+
+    sarvam_api[CHAT] = lead
+    form = {"event": "start", "is_open": "true"}
+    assert client.post(f"/tasks/{task['id']}/talk", data=form).status_code == 200
+    assert "Select District" in told[0]
+
+
 def test_a_chore_gets_its_website(client, sarvam_api, add):
     sarvam_api[ROUTER] = finds("Passport Seva", "Made Up Site", nearby="photo studio")
     lookup = look_up(client, add("renew passport"))

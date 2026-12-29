@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 import db
+import sites
 from agent import LANGUAGES, converse
 
 SYSTEM = """You are Saathi, a patient woman on a live voice call with a friend who is doing this chore: {title}
@@ -31,6 +32,7 @@ reply: what you say to them. When a step is done, tell them the next one. When e
 
 NO_WEBSITE = "You have no website for this chore. Never make one up."
 IS_OPEN = "The website of {name} is open in front of them."
+ON_PAGE = """ From top to bottom its page has {see} For the steps on the website, tell them what to do there one box or button at a time, by these names."""
 AT_HOME = " It is done at home, so do not look for it on the screen or the website."
 # An iPhone turns the mic off while another page is in front.
 HAS_BUTTON = """The button "Open {name}" in front of them leads to the website of {name}. You cannot hear them while they are there. So when a step needs the website, tell them to tap that button, or to go back there if they have been there already, what to do there, and to come back to you when it is done."""
@@ -80,8 +82,10 @@ async def lead(
     end = len(task.steps) + 1
     website, remind = NO_WEBSITE, ""
     if task.lookup and task.lookup.sites:
-        name = task.lookup.sites[0]["name"]
+        name, address = task.lookup.sites[0]["name"], task.lookup.sites[0]["address"]
         website = (IS_OPEN if is_open else HAS_BUTTON).format(name=name)
+        if page := sites.PAGES.get(address):
+            website += ON_PAGE.format(see=page["see"])
         remind = "" if is_open else SAY_BUTTON.format(name=name)
     rules = LEAD.format(
         website=website,

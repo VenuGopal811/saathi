@@ -65,6 +65,10 @@ it cannot make up an address. When no free model answers, the words of the chore
 list instead. If your bank or company is not in the list, Saathi says so and does not guess. To add
 one, add a line to the file.
 
+Home pages are crowded, so for common chores, like a phone recharge or an electricity bill in five states,
+[pages.csv](backend/pages.csv) holds the very page and what is on it. Saathi then names the box to fill
+in and the button to press.
+
 **The live talk.** While a task is on, the page listens for speech itself and sends only what is said,
 never silence. It is deaf while Saathi thinks or speaks, so Saathi does not answer its own voice.
 Nothing said there is stored, and numbers of three or more digits are hidden before the language model
