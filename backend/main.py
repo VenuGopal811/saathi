@@ -30,6 +30,7 @@ async def keep_awake(address: str):
     async with httpx.AsyncClient() as http:
         while True:
             await asyncio.sleep(240)
+            accounts.clean_up()
             with suppress(httpx.HTTPError):
                 await http.get(f"https://{address}/usage")
 
@@ -37,6 +38,8 @@ async def keep_awake(address: str):
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     db.create_tables()
+    accounts.clean_up()
+    accounts.set_up_testers()
     address = os.environ.get("RAILWAY_PUBLIC_DOMAIN")
     awake = address and asyncio.create_task(keep_awake(address))
     yield
@@ -46,13 +49,13 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Saathi", lifespan=lifespan)
 # Online, the page lives on another address. Any page may call: there are no cookies to abuse, and
-# all but /usage and logging in needs the token that a login gives.
+# all but /usage and signing in needs the token that a login gives.
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 app.include_router(accounts.router)
 
 
 def owner_of(user: accounts.User) -> str:
-    return str(user.id)
+    return user.email if user.guest else str(user.id)
 
 
 def language_of(user: accounts.User) -> str:
@@ -93,13 +96,13 @@ async def read_upload(upload: UploadFile, limit: int, name: str) -> bytes:
     return data
 
 
-@app.post("/voice", dependencies=signed_in)
-async def voice(audio: UploadFile) -> Transcript:
+@app.post("/voice")
+async def voice(user: accounts.User, audio: UploadFile) -> Transcript:
     data = await read_upload(audio, MAX_AUDIO_BYTES, "recording")
     # Browsers send "audio/webm;codecs=opus". Sarvam wants the plain type.
     content_type = (audio.content_type or "audio/webm").split(";")[0]
     filename = f"voice.{content_type.split('/')[-1]}"
-    result = await sarvam.speech_to_text(data, filename, content_type)
+    result = await sarvam.speech_to_text(data, filename, content_type, keep=not user.guest)
     return Transcript(**result)
 
 
@@ -170,6 +173,7 @@ async def run_agent(owner: Owner, language: Language, body: AgentRequest) -> Age
 
 @app.post("/doc")
 async def doc(
+    user: accounts.User,
     owner: Owner,
     language: Language,
     photo: UploadFile,
@@ -183,7 +187,8 @@ async def doc(
         with Session(db.engine) as session:
             load_task(session, owner, task_id)  # fail before paying to read the photo
 
-    bill, confidence = await read_bill(data, photo.filename or "photo", photo.content_type)
+    name = photo.filename or "photo"
+    bill, confidence = await read_bill(data, name, photo.content_type, keep=not user.guest)
     if not bill.model_dump(exclude_none=True):
         raise HTTPException(422, "No bill details found. Try a closer, brighter photo.")
     if not task_id:

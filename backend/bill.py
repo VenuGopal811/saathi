@@ -52,8 +52,10 @@ class Bill(BaseModel):
         return ", ".join(parts)
 
 
-async def read_bill(photo: bytes, filename: str, content_type: str) -> tuple[Bill, dict]:
-    found = await sarvam.read_fields(photo, filename, content_type, SCHEMA)
+async def read_bill(
+    photo: bytes, filename: str, content_type: str, keep: bool = True
+) -> tuple[Bill, dict]:
+    found = await sarvam.read_fields(photo, filename, content_type, SCHEMA, keep)
     try:
         return Bill(**found["fields"]), found["confidence"]
     except ValidationError as e:

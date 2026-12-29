@@ -5,8 +5,8 @@ your own Indian language.
 
 Built for the Sarvam Year-End Hackathon, track "Resolution: Stop Procrastinating".
 
-**Try it:** https://saathi-blue-delta.vercel.app, on a computer or a phone. Log in, pick your language
-and say a chore.
+**Try it:** https://saathi-blue-delta.vercel.app, on a computer or a phone. Tap "Try it as a guest",
+pick your language and say a chore. No account is needed.
 
 Demo video: coming on Dec 29.
 
@@ -17,10 +17,10 @@ Demo video: coming on Dec 29.
 - **Say a chore.** Hold the mic and say "kal bijli ka bill bharna hai". Saathi notes the task with
   a real date and answers out loud in the language you picked.
 - **Start small.** Every task comes with 2 to 4 tiny steps, and the first takes under 2 minutes.
-- **Be led to the right place.** Tap Start now. If Saathi needs to know your bank, your power company
-  or your city, it asks. Then it opens the official website and talks you through the steps, one at a
-  time. The mic stays on until you are done, so just say "ho gaya", or ask what you do not
-  understand.
+- **Be led to the right place.** Tap Start now, or as a guest just wait, as your chore starts by
+  itself. If Saathi needs to know your bank, your power company or your city, it asks. Then it opens
+  the official website and talks you through the steps, one at a time. The mic stays on until you
+  are done, so just say "ho gaya", or ask what you do not understand.
 - **Photograph a bill.** Saathi reads the biller, the amount, the last date and the account number,
   and marks what you should check.
 - **Get the words written.** Ask for a birthday wish or a complaint to the housing society. Saathi
@@ -33,7 +33,7 @@ Demo video: coming on Dec 29.
 
 Saathi never sends, pays or books anything. The last step is always yours.
 
-You can speak any of 22 Indian languages, or mix one with English. The first time you log in, Saathi
+You can speak any of 22 Indian languages, or mix one with English. The first time you sign in, Saathi
 asks which language it should speak with you: Hindi, English, Bengali, Gujarati, Kannada, Malayalam,
 Marathi, Odia, Punjabi, Tamil or Telugu. You can change it at the top of the page.
 
@@ -73,15 +73,19 @@ top of the website. In Firefox there is only the voice. On Android the voice goe
 website, as long as Chrome is in front. iPhones cut the mic on another tab, so there the talk goes on
 when you come back.
 
-People log in with an email and a password, or with Google, and see only their own tasks. Passwords
+People sign up with an email and a password, or with Google, and see only their own tasks. Passwords
 are stored as salted scrypt hashes, and ten wrong tries lock an account for 15 minutes. Saathi sends no
 email yet, so it does not check that an address is yours and cannot reset a password.
+
+A guest needs no account and leaves nothing behind. Their chores are deleted when they leave, or after
+3 hours. The browser may not let a guest's chore open the website by itself, as nobody tapped for it.
+Then there is a button.
 
 **The reminder** is a calendar file (.ics). Its link works without a login, so that a phone can open it
 in its calendar, but only for 10 minutes and at an address nobody can guess.
 
-Recordings and photos are not kept. The text of a chore you say or photograph is, so the same file is
-never paid for twice.
+Recordings and photos are not kept. With an account, the text of a chore you say or photograph is, so
+the same file is never paid for twice.
 
 ## Run it
 
@@ -118,7 +122,8 @@ HTTPS, so opening the page from a phone over plain HTTP will not record.
    **Authorized JavaScript origin**: `http://localhost`, `http://localhost:5173` and the public one.
    No redirect address is needed.
 3. Put the client id, not the secret, in `.env` as `GOOGLE_CLIENT_ID` and restart the server. The
-   button then appears on the login page. Google may take some minutes to accept a new address.
+   button then appears on the sign-up and sign-in pages. Google may take some minutes to accept a new
+   address.
 
 ## Test it
 
@@ -162,6 +167,12 @@ of the project and choose **Deploy latest commit**. The server is away for a few
    `https://saathi-production.up.railway.app`.
 4. Click **Deploy**, open the address Vercel shows, and say a chore. From then on Vercel updates the
    page at every push.
+
+**Accounts for testers**
+
+Add `TEST_PASSWORD` on Railway, with a password of 8 characters or more, and click **Deploy**. The
+server then keeps five accounts ready, `tester1@saathi.test` to `tester5@saathi.test`, all with that
+password. They are not mailboxes. A new password signs every tester out.
 
 **Keep an eye on credits**
 

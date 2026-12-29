@@ -103,8 +103,12 @@ async def _request(method: str, path: str, **kwargs) -> dict:
         return response.json()
 
 
-async def cached[T](product: str, file: bytes, call: Callable[[], Awaitable[T]]) -> T:
+async def cached[T](
+    product: str, file: bytes, call: Callable[[], Awaitable[T]], keep: bool = True
+) -> T:
     """Pays for the same thing once. The answer must be something JSON can hold."""
+    if not keep:  # a guest's
+        return await call()
     key = f"{product}:{sha256(file).hexdigest()}"
     with Session(db.engine) as session:
         if hit := session.get(db.Cache, key):
@@ -116,9 +120,11 @@ async def cached[T](product: str, file: bytes, call: Callable[[], Awaitable[T]])
     return result
 
 
-async def speech_to_text(audio: bytes, filename: str, content_type: str) -> dict:
+async def speech_to_text(audio: bytes, filename: str, content_type: str, keep: bool = True) -> dict:
     """Saaras v4. Returns transcript and language_code. Sarvam's limit is 30 s of audio."""
-    return await cached("saaras:v4", audio, lambda: _transcribe(audio, filename, content_type))
+    return await cached(
+        "saaras:v4", audio, lambda: _transcribe(audio, filename, content_type), keep
+    )
 
 
 async def hear(sound: bytes, names: list[str]) -> str:
@@ -214,11 +220,13 @@ async def text_to_speech(
             yield part
 
 
-async def read_fields(file: bytes, filename: str, content_type: str, schema: dict) -> dict:
+async def read_fields(
+    file: bytes, filename: str, content_type: str, schema: dict, keep: bool = True
+) -> dict:
     """Sarvam Vision. Reads the schema's fields off one photo, with a confidence for each."""
     key = json.dumps(schema).encode() + file
     return await cached(
-        "sarvam-vision-v1", key, lambda: _extract(file, filename, content_type, schema)
+        "sarvam-vision-v1", key, lambda: _extract(file, filename, content_type, schema), keep
     )
 
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { call, LANGUAGES, leave, type Me } from './api'
+import { call, LANGUAGES, leave, signedIn, type Me } from './api'
 import Home from './Home'
 import Login from './Login'
 import { Mark, Village } from './Warli'
@@ -26,7 +26,7 @@ export default function App() {
   }
 
   useEffect(() => {
-    if (localStorage.token) getMe().then(setMe, (error) => setMessage(error.message))
+    if (signedIn()) getMe().then(setMe, (error) => setMessage(error.message))
   }, [])
 
   // Each new screen starts at its top, wherever the one before was left.
@@ -35,13 +35,12 @@ export default function App() {
   const pick = (language: string) =>
     attempt(async () => setMe(await (await call('PATCH', '/account', { language })).json()))
 
-  const logOut = () => attempt(async () => void (await call('POST', '/account/logout'), leave()))
+  const signOut = () => attempt(async () => void (await call('POST', '/account/logout'), leave()))
 
   function page() {
-    if (!localStorage.token)
-      return <Login attempt={attempt} onDone={async () => setMe(await getMe())} />
+    if (!signedIn()) return <Login attempt={attempt} onDone={async () => setMe(await getMe())} />
     if (!me) return <main id="main" />
-    if (me.language) return <Home attempt={attempt} setMessage={setMessage} />
+    if (me.language) return <Home guest={me.guest} attempt={attempt} setMessage={setMessage} />
     return (
       <main id="main">
         <div className="wall">
@@ -92,7 +91,7 @@ export default function App() {
         </div>
         {me && (
           <div className="account">
-            <span>{me.email}</span>
+            <span>{me.guest ? 'Guest' : me.email}</span>
             {me.language && (
               <select
                 aria-label="Language Saathi speaks"
@@ -106,7 +105,7 @@ export default function App() {
                 ))}
               </select>
             )}
-            <button onClick={logOut}>Log out</button>
+            <button onClick={signOut}>{me.guest ? 'Leave' : 'Sign out'}</button>
           </div>
         )}
       </header>

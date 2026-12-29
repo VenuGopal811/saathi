@@ -2,13 +2,16 @@ import json
 
 import pytest
 from fastapi.routing import APIRoute
+from sqlmodel import Session, SQLModel, select
 from test_agent import CHAT, PLAN, answer, say
 
 import accounts
+import db
 from main import app
 
 ASHA = {"email": "Asha@Example.com", "password": "ek do teen"}
 OPEN = {"/usage", "/account/signup", "/account/login", "/account/logout", "/account/google"}
+OPEN |= {"/account/guest"}
 OPEN |= {"/calendar/{key}.ics"}  # the key cannot be guessed, and only the owner is given it
 
 
@@ -53,6 +56,7 @@ def test_sign_up_log_out_and_back_in(visitor, sarvam_api):
     asha = bearer(visitor.post("/account/signup", json=ASHA))
     assert visitor.get("/account", headers=asha).json() == {
         "email": "asha@example.com",
+        "guest": False,
         "language": None,
     }
     visitor.headers.update(asha)
@@ -69,7 +73,7 @@ def test_sign_up_log_out_and_back_in(visitor, sarvam_api):
 def test_bad_sign_ups(visitor):
     bearer(visitor.post("/account/signup", json=ASHA))
     again = visitor.post("/account/signup", json={**ASHA, "email": " asha@example.com"})
-    assert (again.status_code, "Log in" in again.json()["detail"]) == (409, True)
+    assert (again.status_code, "Sign in" in again.json()["detail"]) == (409, True)
     for wrong in ({"email": "asha"}, {"password": "short"}, {"password": "x" * 129}):
         assert visitor.post("/account/signup", json={**ASHA, **wrong}).status_code == 422
 
@@ -133,3 +137,56 @@ def test_saathi_speaks_the_language_the_user_picked(client, sarvam_api):
     assert (result["language_code"], result["task"]["title_lang"]) == ("kn-IN", "kn-IN")
     [system, user] = json.loads(sarvam_api.sent[0].content)["messages"]
     assert "in Kannada" in system["content"] and "in Kannada" in user["content"]
+
+
+def test_a_guest_leaves_nothing_behind(client, sarvam_api, monkeypatch):
+    sarvam_api[CHAT] = answer(PLAN)
+    sarvam_api["/speech-to-text"] = {"transcript": "bijli ka bill", "language_code": "hi-IN"}
+    meera = client.headers["Authorization"]
+    task = say(client)["task"]
+
+    def visit():
+        client.headers.update(bearer(client.post("/account/guest")))
+        assert client.get("/account").json()["guest"]
+        assert client.get("/tasks").json() == []
+        client.post("/voice", files={"audio": ("voice.webm", b"sound", "audio/webm")})
+        assert len(client.get("/tasks").json()) == 0
+        assert client.delete(f"/tasks/{task['id']}").status_code == 404
+        say(client)
+        assert len(client.get("/tasks").json()) == 1
+
+    def all_that_is_kept():
+        with Session(db.engine) as session:
+            tables = [t for t in SQLModel.metadata.sorted_tables if t.name != "calllog"]
+            return {t.name: len(session.exec(select(t)).all()) for t in tables}
+
+    before = all_that_is_kept()
+    visit()
+    assert all_that_is_kept() != before
+    assert client.post("/account/logout").status_code == 204
+    assert all_that_is_kept() == before
+
+    visit()  # and closes the page
+    later = accounts.time.time() + accounts.GUEST_SECONDS + 1
+    monkeypatch.setattr(accounts.time, "time", lambda: later)
+    assert client.get("/tasks").status_code == 401
+    accounts.clean_up()
+    assert all_that_is_kept() == before
+    assert client.get("/tasks", headers={"Authorization": meera}).json() == [task]
+
+
+def test_tester_accounts_follow_the_password_on_the_server(visitor, monkeypatch):
+    tester = {"email": accounts.TESTERS[0], "password": "first password"}
+    accounts.set_up_testers()
+    assert visitor.post("/account/login", json=tester).status_code == 401
+
+    monkeypatch.setenv("TEST_PASSWORD", tester["password"])
+    accounts.set_up_testers()
+    login = bearer(visitor.post("/account/login", json=tester))
+    accounts.set_up_testers()  # the server starts again
+    assert visitor.get("/account", headers=login).status_code == 200
+
+    monkeypatch.setenv("TEST_PASSWORD", "second password")
+    accounts.set_up_testers()
+    assert visitor.get("/account", headers=login).status_code == 401
+    assert visitor.post("/account/login", json=tester).status_code == 401

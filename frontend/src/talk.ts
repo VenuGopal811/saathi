@@ -1,6 +1,6 @@
 import { call, type Task } from './api'
 import { openMic } from './mic'
-import { once, playSpeech, unlock } from './voice'
+import { once, playSpeech } from './voice'
 
 const QUIET_MINUTES = 15
 const NOT_FOR_SAATHI = 10
@@ -39,11 +39,14 @@ type TalkReply = {
 
 /**
  * Leads someone through a task on the website it needs, with the mic open until the task is done
- * or stopped. Call it right in a tap. It shows each change, and nothing with a message at the end.
+ * or stopped. It shows each change, and nothing with a message at the end.
+ * Only right after a tap can it open the website by itself. Else the panel has a button for that.
  */
-export async function startTalk(task: Task, show: (talk?: Talk, message?: string) => void) {
-  const player = new Audio()
-  unlock(player)
+export async function startTalk(
+  task: Task,
+  player: HTMLAudioElement,
+  show: (talk?: Talk, message?: string) => void,
+) {
   // Set before the new tab opens, or Chrome does not know of it in time.
   setSmallWindow(async () => {
     const small = await documentPictureInPicture.requestWindow({ width: 380, height: 340 })

@@ -26,10 +26,10 @@ const HOW: [string, string][] = [
   ['finish', 'Start it. Saathi opens the website and talks you through. You send and pay.'],
 ]
 
-type Props = { attempt: Attempt; setMessage: (message: string) => void }
+type Props = { guest: boolean; attempt: Attempt; setMessage: (message: string) => void }
 
 export default function Home(props: Props) {
-  const { setMessage } = props
+  const { guest, setMessage } = props
   const [status, setStatus] = useState<Status>('idle')
   const [transcript, setTranscript] = useState('')
   const [spoken, setSpoken] = useState('') // the language of the transcript
@@ -160,6 +160,10 @@ export default function Home(props: Props) {
     const answer: AgentReply = await (await request).json()
     setReply(answer)
     await refresh()
+    const next = answer.task?.steps.find((step) => !step.done)
+    // A guest's chore starts by itself, unless it is a message that they have to read and send.
+    if (guest && answer.task?.status === 'pending' && next?.action === 'none')
+      return lead(answer.task)
     await speak(answer.reply, answer.language_code)
   }
 
@@ -189,11 +193,12 @@ export default function Home(props: Props) {
     }
   }
 
-  async function guide(task: Task) {
+  async function lead(task: Task) {
     hush()
+    loaded.current = ''
     setMessage('')
     setStatus('opening')
-    await startTalk(task, (now, message = '') => {
+    await startTalk(task, player.current!, (now, message = '') => {
       setTalk(now)
       setMessage(message)
       if (now) setTasks((all) => all.map((old) => (old.id === task.id ? now.task : old)))
@@ -241,7 +246,15 @@ export default function Home(props: Props) {
                 )}
               </>
             ) : (
-              <p className="hint">Tell me one thing you keep putting off.</p>
+              <>
+                <p className="hint">Tell me one thing you keep putting off.</p>
+                {guest && (
+                  <p className="pitch">
+                    Saathi starts on it right away. You are a guest, so your chores are deleted when
+                    you leave.
+                  </p>
+                )}
+              </>
             )}
           </section>
 
@@ -318,7 +331,7 @@ export default function Home(props: Props) {
               open={task.id === reply?.task?.id}
               onChange={refresh}
               busy={busy}
-              onStart={guide}
+              onStart={lead}
               onPhoto={sendPhoto}
               isSaying={isSaying}
               onSpeak={listen}

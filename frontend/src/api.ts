@@ -41,7 +41,7 @@ export type Task = {
 
 export type AgentReply = { reply: string; language_code: string; task: Task | null }
 
-export type Me = { email: string; language: string | null }
+export type Me = { email: string; guest: boolean; language: string | null }
 
 /** Runs some work and shows the person what went wrong if it fails. */
 export type Attempt = (work: () => Promise<void>) => Promise<void>
@@ -64,9 +64,15 @@ export const LANGUAGES: [string, string][] = [
 // The backend's own address when online. On your computer Vite passes calls on to it.
 export const BACKEND = import.meta.env.VITE_API_URL || location.origin
 
-/** Forgets who was logged in. The reload clears their tasks off the page. */
+/** Where the token of who is signed in lies. A guest's is gone once their tab is closed. */
+export const signedIn = (): Storage | undefined =>
+  [sessionStorage, localStorage].find((storage) => storage.token)
+
+/** Forgets who was signed in. The reload clears their tasks off the page. */
 export function leave() {
-  localStorage.removeItem('token')
+  const storage = signedIn()
+  location.hash = storage === sessionStorage ? '' : 'sign-in'
+  storage?.removeItem('token')
   location.reload()
 }
 
@@ -77,18 +83,19 @@ export async function call(
   signal?: AbortSignal,
 ) {
   const form = body instanceof FormData
+  const token = signedIn()?.token
   const response = await fetch(new URL(url, BACKEND), {
     method,
     signal,
     body: form ? body : body && JSON.stringify(body),
     headers: {
-      ...(localStorage.token && { Authorization: `Bearer ${localStorage.token}` }),
+      ...(token && { Authorization: `Bearer ${token}` }),
       ...(body && !form && { 'Content-Type': 'application/json' }),
     },
   }).catch(() => {
     throw new Error('Saathi could not be reached. Check the connection and try again.')
   })
-  if (response.status === 401 && localStorage.token) leave() // that login has ended
+  if (response.status === 401 && token) leave() // that login has ended
   if (!response.ok) {
     const problem = await response.json().catch(() => null)
     throw new Error(

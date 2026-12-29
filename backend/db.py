@@ -8,6 +8,8 @@ from sqlmodel import JSON, Field, Relationship, Session, SQLModel, col, create_e
 folder = Path(os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", Path(__file__).parent))
 engine = create_engine(f"sqlite:///{folder / 'saathi.db'}")
 
+GUEST = "guest "  # no email address can start like this
+
 
 class CallLog(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
@@ -25,12 +27,16 @@ class Cache(SQLModel, table=True):
 
 class User(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
-    email: str = Field(unique=True)  # in lower case
+    email: str = Field(unique=True)  # in lower case, or "guest " and random letters for a guest
     password: str | None = None  # salt and scrypt hash, or nothing for someone who uses Google
     google_id: str | None = Field(default=None, unique=True)
     language: str | None = None  # what Saathi speaks with them, once they have picked it
     wrong_tries: int = 0
     wrong_at: float = 0
+
+    @property
+    def guest(self) -> bool:
+        return self.email.startswith(GUEST)
 
 
 class Login(SQLModel, table=True):
@@ -51,7 +57,7 @@ class TaskFields(SQLModel):
 
 class Task(TaskFields, table=True):
     id: int | None = Field(default=None, primary_key=True)
-    owner: str = Field(index=True)  # the user's id
+    owner: str = Field(index=True)  # the user's id, or a guest's name, as ids are used again
     steps: list["Step"] = Relationship(
         cascade_delete=True, sa_relationship_kwargs={"order_by": "Step.order"}
     )

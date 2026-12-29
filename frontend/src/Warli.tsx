@@ -116,6 +116,29 @@ export function Mark() {
   )
 }
 
+/** Two palms pressed together, with bangles, below a sun of rice paste strokes. */
+export function Namaste() {
+  return (
+    <svg className="warli namaste" viewBox="-80 -102 160 158" aria-hidden="true">
+      {Array.from({ length: 13 }, (_, i) => (
+        <path key={i} d="M0 -84V-96" transform={`rotate(${(i - 6) * 15} 0 -18)`} />
+      ))}
+      {[1, -1].map((side) => (
+        <g key={side} transform={`scale(${side} 1)`}>
+          <path
+            className="fill"
+            d="M1.5 -72C7 -72 9 -66 10 -58L16 -24C18 -12 19 -4 24 4L30 13L15 27L1.5 13Z"
+          />
+          <path className="line" d="M6 -58L9 -28M6.5 2C7 -8 10 -14 9 -28" />
+          <path d="M34 17L18 32M38.500 21.500L22.500 36.500" />
+          <path className="fill" d="M42 26L72 52H38L26 40Z" />
+          <path className="line" d="M43 34L38 45L50 41L47 50L58 47" />
+        </g>
+      ))}
+    </svg>
+  )
+}
+
 const DANCERS = 15
 
 /** The tarpa dance: dancers linked in a ring around the music, here the mic. */
