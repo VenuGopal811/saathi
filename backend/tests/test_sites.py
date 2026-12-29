@@ -6,6 +6,7 @@ from conftest import log_in
 from test_agent import CHAT, LETTER, PLAN, answer, say
 from test_doc import PHOTO, fake_vision
 
+import agent
 import sites
 
 ROUTER = "/api/v1/chat/completions"
@@ -77,9 +78,25 @@ def test_a_common_chore_opens_its_very_page(client, sarvam_api, add):
     assert "Select District" in told[0]
 
 
+def test_a_phone_recharge_has_steps_of_its_own(client, sarvam_api, add):
+    for need, text in [("recharge phone", "மொபைல்"), (None, "मुझे अपना फ़ोन रिचार्ज करना है")]:
+        task = add(text, lookup=need, name_said=None)
+        assert task["lookup"]["need"] == "recharge phone"
+        assert task["steps"][0]["text"] == f"हिंदी: {agent.RECHARGE_STEPS[0]}"
+    for need, text in [
+        ("recharge dish tv", "dish tv"),
+        ("complain about phone recharge", "phone"),
+        ("recharge metro card", "metro card"),
+        ("", "फ़ोन ठीक कराना है"),
+    ]:
+        assert not agent.is_phone_recharge(need, text)
+
+
 def test_a_company_said_by_its_very_name_needs_no_model():
     names = [name for name, site in sites.SITES.items() if site["kind"] == "electricity"]
-    assert sites.named("UPPCL.", names) == sites.named("यूपीपीसीएल", names) == "UPPCL (Uttar Pradesh)"
+    assert (
+        sites.named("UPPCL.", names) == sites.named("यूपीपीसीएल", names) == "UPPCL (Uttar Pradesh)"
+    )
     assert sites.named("upcl", names) == "UPCL (Uttarakhand)"
     assert sites.named("not uppcl", names) is None
 

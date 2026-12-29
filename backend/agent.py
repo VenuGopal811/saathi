@@ -65,7 +65,7 @@ title: the chore in a few words. Add no detail they did not give. null only if t
 intent: draft_message if they want words written for a person, a company or an office, like a wish, a message, a complaint or a letter. add_task for anything else they want done, like paying, booking, calling someone or getting a paper made. complete_task if they tell you that they did a chore, like "I paid the bill" or "I called my mother". Something that ran out, broke, expired or got lost is a chore to do, so add_task. list_today if they ask what they have to do or which chores are left. other only if title is null.
 day_said: their own words for the day it is due, copied exactly. null if they named no day. How long something lasts, like 2 days of leave, is not when it is due.
 due: that day, as one of: today, tomorrow, day after tomorrow, yesterday, day before yesterday, an English weekday name, "in N days", "5th", "5 January", end of month. Translate the day to English. null if day_said is null. Never work out a date yourself. In Hindi, kal is tomorrow in "kal bharna hai", and yesterday in "kal bharna tha", "kal toot gaya" and "kal se nahin aaya". parso goes the same way. Punjabi, Bengali, Gujarati and Odia also have one word for both.
-first_step: one tiny thing to do at home first, in under 2 minutes, like finding an old bill for its number or taking out the old passport. A phone recharge has no old bill: there it is keeping the phone number ready to type.
+first_step: one tiny thing to do at home first, in under 2 minutes, like finding an old bill for its number or taking out the old passport.
 opening: the step after that, which is opening the right website or app, or getting to the right place. It must not come again in steps.
 steps: 1 to 3 more tiny steps after opening, in order, like typing in the number from the bill, and then paying. null only if there is no chore to do.
 draft: only for draft_message, otherwise null. kind is casual for family, friends and neighbours, formal for offices, societies and officials. to is what the user calls the person when they talk to them, in {language}, like a name or their word for uncle. to_en is the same word in English letters, like Chacha ji. Both are null if formal. text_en is the whole message in simple English. If casual, it is one text, a chat message of 1 to 3 sentences that speaks straight to them, like "I will be late today." to stands in front of it, so leave their name out of it. If formal, it is a complete short letter, as a list of its lines: the subject, the greeting, each paragraph and the end, with a placeholder like [your name] where a needed fact is missing. Use only what they told you.
@@ -84,6 +84,24 @@ DRAFT_STEPS = {
 
 
 CHECK_BILL = "Check the amount and the last date on the bill."
+# The model's own steps for this often look for an old bill, which nobody has.
+RECHARGE_STEPS = [
+    "Keep your phone number ready.",
+    "Type the phone number on the website.",
+    "Choose a recharge plan.",
+    "Pay for the recharge.",
+]
+
+
+def is_phone_recharge(need: str, text: str) -> bool:
+    """The need is what the model wants to look up. It sometimes leaves that out."""
+    if not re.match(r"(recharge|top ?up)\b", need):
+        if need or not re.search(r"(recharge|रिचार्ज|रीचार्ज) (kar|कर)", text.lower()):
+            return False
+    both = f"{need} {text}".lower()
+    other = r"\b(tv|dth|wi-?fi|broadband)\b|fastag|metro|meter|टीवी|मेट्रो|मीटर|फास्टैग"
+    phone = r"phone|mobile|\b(jio|airtel|vi|bsnl)\b|मोबाइल|[फ\u095e]\u093c?ोन"
+    return bool(re.search(phone, both)) and not re.search(other, both)
 
 
 # Steers the model to labels dates.py knows. Not checked here, so an odd label costs only the date.
@@ -324,6 +342,11 @@ async def plan(state: State) -> State:
         )
     elif steps and state["source"] == "doc":  # the model tells them to find the bill first
         steps[0] = await sites.in_language(CHECK_BILL, state["language"])
+    elif steps and is_phone_recharge(need, state["text"]):
+        need = need or "recharge phone"
+        steps = await asyncio.gather(
+            *(sites.in_language(line, state["language"]) for line in RECHARGE_STEPS)
+        )
     said = settle_kal(state["text"], today())
     due = resolve_due(planned.due_phrase(said) if planned else said, today())
     if is_draft and due and due < today():
